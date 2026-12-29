@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { SpinningDisc } from "@/components/player/spinning-disc"
 import { StreamerSelect } from "@/components/streamers/streamer-select"
 import { NAV_TRANSITION, ViewTransition } from "@/components/ui/view-transition"
 import { formatDuration } from "@/lib/format"
@@ -980,16 +981,7 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
         ) : (
           /* Qué está sonando */
           <div className="flex items-center gap-4 p-4">
-            {current.thumbnail ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={current.thumbnail}
-                alt=""
-                className="h-14 w-14 shrink-0 rounded-md object-cover shadow-sm"
-              />
-            ) : (
-              <div className="h-14 w-14 shrink-0 rounded-md bg-muted" />
-            )}
+            <SpinningDisc playing={isPlaying} thumbnail={current.thumbnail} />
 
             <div className="min-w-0 flex-1">
               <p className="truncate text-base font-semibold">{current.title}</p>
