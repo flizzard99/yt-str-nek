@@ -115,6 +115,24 @@ function renderDashboard(props: Partial<Parameters<typeof ModDashboard>[0]> = {}
 }
 
 describe("panel de moderadores", () => {
+  it("muestra la botonera en el panel", () => {
+    dashboardServer()
+    renderDashboard({ soundboard: <div>botonera de prueba</div> })
+
+    expect(screen.getByText("botonera de prueba")).toBeInTheDocument()
+  })
+
+  it("muestra la botonera aunque no haya ningún streamer", () => {
+    dashboardServer()
+    renderDashboard({
+      streamers: [],
+      initialStreamerId: null,
+      soundboard: <div>botonera de prueba</div>,
+    })
+
+    expect(screen.getByText("botonera de prueba")).toBeInTheDocument()
+  })
+
   it("muestra la cola y el historial del streamer con el que se abre", async () => {
     const { api } = dashboardServer()
     renderDashboard()

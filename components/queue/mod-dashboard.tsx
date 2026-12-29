@@ -27,6 +27,8 @@ interface ModDashboardProps {
   initialStreamerId: string | null
   /** Si el streamer venía pedido en la URL: entonces manda sobre lo recordado. */
   fromUrl: boolean
+  /** Botonera de clips. Se muestra aunque no haya ningún streamer. */
+  soundboard?: React.ReactNode
 }
 
 /**
@@ -46,6 +48,7 @@ function ModDashboardContent({
   streamers,
   initialStreamerId,
   fromUrl,
+  soundboard,
 }: ModDashboardProps) {
   const router = useRouter()
   const [streamerId, setStreamerId] = useState(initialStreamerId)
@@ -122,7 +125,7 @@ function ModDashboardContent({
       )}
 
       {!streamer ? (
-        <main className="mx-auto max-w-xl px-4 py-16">
+        <main className="mx-auto max-w-xl space-y-6 px-4 py-16">
           <Card className="border-2 border-border/60 text-center">
             <CardContent className="space-y-3 py-10">
               <Radio className="mx-auto h-8 w-8 text-primary" />
@@ -141,6 +144,7 @@ function ModDashboardContent({
               )}
             </CardContent>
           </Card>
+          {soundboard}
         </main>
       ) : (
         <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] border-x border-border/60 shadow-[0_1px_1px_rgba(0,0,0,0.01)]">
@@ -162,6 +166,7 @@ function ModDashboardContent({
           </section>
 
           <section className="flex flex-col gap-6">
+            {soundboard}
             <Card>
               <CardHeader className="flex-row items-center justify-between space-y-0">
                 <CardTitle className="flex min-w-0 items-center gap-2 text-base">

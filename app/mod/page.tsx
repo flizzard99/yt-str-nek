@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation"
-import { getSession, hasRole, PANEL_ACCESS_ROLES } from "@/lib/auth"
+import { ADMIN_ROLES, getSession, hasRole, PANEL_ACCESS_ROLES, PANEL_ROLES } from "@/lib/auth"
 import { getAvatarUrl } from "@/lib/avatars"
 import { SITE } from "@/lib/site"
 import { listStreamers } from "@/lib/streamers"
 import { ModDashboard } from "@/components/queue/mod-dashboard"
+import { Soundboard } from "@/components/soundboard/soundboard"
 import { AppHeader } from "@/components/layout/app-header"
 
 export const metadata = {
@@ -54,6 +55,13 @@ export default async function ModPage({
         streamers={streamers}
         initialStreamerId={initialStreamerId}
         fromUrl={fromUrl}
+        soundboard={
+          <Soundboard
+            canUpload={hasRole(session, PANEL_ROLES)}
+            userId={session.id}
+            isAdmin={hasRole(session, ADMIN_ROLES)}
+          />
+        }
       />
     </>
   )
