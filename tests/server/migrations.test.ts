@@ -3,7 +3,7 @@ import { createTestDatabase, migrationNames, migrationSql } from "../helpers/db"
 
 const PER_STREAMER = "20261008235900_queue_per_streamer"
 const AVATAR = "20261021165136_add_user_avatar"
-const SOUNDCLOUD = "20261228120000_add_soundcloud_songs"
+const SOUNDS = "20261229120000_add_sounds"
 
 /** Base con el esquema anterior a las colas por streamer y datos de entonces. */
 async function legacyDatabase(users: string) {
@@ -22,7 +22,7 @@ async function legacyDatabase(users: string) {
 
 describe("migración a colas por streamer", () => {
   it("es la última migración del proyecto", () => {
-    expect(migrationNames().at(-1)).toBe(SOUNDCLOUD)
+    expect(migrationNames().at(-1)).toBe(SOUNDS)
     expect(migrationNames()).toContain(AVATAR)
   })
 

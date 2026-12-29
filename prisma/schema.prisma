@@ -31,6 +31,22 @@ model User {
   // Foto de perfil, si la ha subido. Va en su propia tabla para que las
   // consultas de usuario no arrastren la imagen.
   avatar    Avatar?      @relation("UserAvatar")
+  // Clips de la botonera que ha subido.
+  sounds    Sound[]      @relation("UploadedSounds")
+}
+
+// Clip de audio de la botonera. Se guarda en la base de datos por la misma
+// razón que las fotos de perfil: el disco de Vercel es temporal.
+model Sound {
+  id           String   @id @default(cuid())
+  name         String
+  // Tipo real del audio, deducido de sus bytes: "audio/mpeg", "audio/wav"...
+  mimeType     String
+  size         Int
+  data         Bytes
+  uploadedById String?
+  uploadedBy   User?    @relation("UploadedSounds", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
 }
 
 // La foto de perfil del usuario.
