@@ -125,12 +125,21 @@ describe("botonera: subir MP3", () => {
     expect(api.to("POST", "/api/sounds")).toHaveLength(0)
   })
 
+  it("el primer pad libre es el botón de subida, para admin y mod", async () => {
+    boardServer([sound("s1", "Aplausos")])
+    render(<Soundboard streamerId="s-1" {...MOD} />)
+
+    const tile = await screen.findByRole("button", { name: "Subir MP3 a la botonera" })
+    expect(tile.closest("li")?.parentElement?.children).toHaveLength(16)
+  })
+
   it("un streamer escucha pero no ve el botón de subida", async () => {
     boardServer([sound("s1", "Aplausos")])
     render(<Soundboard streamerId="s-1" canUpload={false} userId="streamer-1" isAdmin={false} />)
     await screen.findByRole("button", { name: "Aplausos" })
 
     expect(screen.queryByText("Subir MP3")).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Subir MP3 a la botonera" })).not.toBeInTheDocument()
   })
 })
 

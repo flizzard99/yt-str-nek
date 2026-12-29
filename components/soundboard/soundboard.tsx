@@ -155,7 +155,9 @@ export function Soundboard({
     }
   }
 
-  const total = Math.max(MIN_PADS, Math.ceil(sounds.length / PAD_COLUMNS) * PAD_COLUMNS)
+  // El primer hueco libre es el botón de subida, si el usuario puede subir
+  const slots = sounds.length + (canUpload ? 1 : 0)
+  const total = Math.max(MIN_PADS, Math.ceil(slots / PAD_COLUMNS) * PAD_COLUMNS)
   const emptySlots = Array.from({ length: total - sounds.length }, (_, i) => i)
 
   return (
@@ -258,13 +260,30 @@ export function Soundboard({
                 </li>
               )
             })}
-            {emptySlots.map((i) => (
-              <li
-                key={`empty-${i}`}
-                aria-hidden
-                className="aspect-square rounded-md border border-dashed border-zinc-800 bg-zinc-900/50"
-              />
-            ))}
+            {emptySlots.map((i) =>
+              canUpload && i === 0 ? (
+                <li key="upload" className="aspect-square">
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={uploading}
+                    aria-label="Subir MP3 a la botonera"
+                    className="flex h-full w-full flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-pink-400/60 bg-zinc-900 text-pink-300 transition-colors hover:border-pink-300 hover:bg-zinc-800 disabled:opacity-50"
+                  >
+                    {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
+                    <span className="text-[11px] font-semibold uppercase tracking-wider">
+                      {uploading ? "Subiendo" : "Subir MP3"}
+                    </span>
+                  </button>
+                </li>
+              ) : (
+                <li
+                  key={`empty-${i}`}
+                  aria-hidden
+                  className="aspect-square rounded-md border border-dashed border-zinc-800 bg-zinc-900/50"
+                />
+              )
+            )}
           </ul>
         )}
 
