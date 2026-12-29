@@ -1,11 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { toast } from "sonner"
 import { Soundboard, type SoundSummary } from "@/components/soundboard/soundboard"
 import { mockApi } from "../helpers/fetch"
-
-const VOLUME_KEY = "sakura-soundboard-volume"
 
 function sound(id: string, name: string, uploadedById: string | null = "mod-1"): SoundSummary {
   return {
@@ -26,140 +24,134 @@ function boardServer(sounds: SoundSummary[]) {
     if (call.method === "POST" && call.path === "/api/sounds") {
       return { status: 201, body: { sound: sound("new", "Nuevo") } }
     }
+    if (call.method === "POST" && call.path === "/api/sounds/play") {
+      return { status: 201, body: { id: 1 } }
+    }
     if (call.method === "DELETE") return { body: { ok: true } }
     return { status: 404 }
   })
 }
 
-/** Clips que el navegador ha intentado reproducir, en orden. */
-let played: HTMLMediaElement[]
-
-beforeEach(() => {
-  played = []
-  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
-    this: HTMLMediaElement
-  ) {
-    played.push(this)
-    return Promise.resolve()
-  })
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {})
-  window.localStorage.clear()
-})
+const MOD = { canUpload: true, userId: "mod-1", isAdmin: false }
 
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
-describe("botonera: reproducir", () => {
-  it("muestra los clips y reproduce el que se pulsa", async () => {
+describe("botonera: pads", () => {
+  it("muestra cada clip como un pad y completa la rejilla de 16 como el MPD218", async () => {
     boardServer([sound("s1", "Aplausos"), sound("s2", "Gong")])
-    render(<Soundboard canUpload={false} userId="x" isAdmin={false} />)
+    render(<Soundboard streamerId="s-1" {...MOD} />)
 
-    fireEvent.click(await screen.findByRole("button", { name: /Gong/ }))
-
-    expect(played).toHaveLength(1)
-    expect(played[0].getAttribute("src")).toBe("/api/sounds/s2/audio")
+    expect(await screen.findByRole("button", { name: "Gong" })).toBeInTheDocument()
+    const grid = screen.getByRole("button", { name: "Gong" }).closest("ul")
+    expect(grid?.children).toHaveLength(16)
   })
 
-  it("varios clips pueden sonar a la vez, cada uno como su propio elemento", async () => {
-    boardServer([sound("s1", "Aplausos")])
-    render(<Soundboard canUpload={false} userId="x" isAdmin={false} />)
+  it("pulsar un pad lo manda al reproductor del streamer", async () => {
+    const api = boardServer([sound("s2", "Gong")])
+    render(<Soundboard streamerId="s-1" streamerName="directo" {...MOD} />)
 
-    const button = await screen.findByRole("button", { name: /Aplausos/ })
-    fireEvent.click(button)
-    fireEvent.click(button)
+    fireEvent.click(await screen.findByRole("button", { name: "Gong" }))
 
-    expect(played).toHaveLength(2)
-    expect(played[0]).not.toBe(played[1])
-  })
-
-  it("el volumen de la botonera se aplica a los clips y se recuerda", async () => {
-    boardServer([sound("s1", "Aplausos")])
-    render(<Soundboard canUpload={false} userId="x" isAdmin={false} />)
-    await screen.findByRole("button", { name: /Aplausos/ })
-
-    fireEvent.change(screen.getByLabelText("Volumen de la botonera"), {
-      target: { value: 40 },
+    await waitFor(() => expect(api.to("POST", "/api/sounds/play")).toHaveLength(1))
+    expect(api.to("POST", "/api/sounds/play")[0].body).toEqual({
+      streamerId: "s-1",
+      soundId: "s2",
     })
-    fireEvent.click(screen.getByRole("button", { name: /Aplausos/ }))
-
-    expect(played[0].volume).toBeCloseTo(0.4)
-    expect(window.localStorage.getItem(VOLUME_KEY)).toBe("40")
+    expect(screen.getByText("Suena en el reproductor de directo")).toBeInTheDocument()
   })
 
-  it("el volumen guardado se restaura al abrir la página", async () => {
-    window.localStorage.setItem(VOLUME_KEY, "25")
-    boardServer([sound("s1", "Aplausos")])
-    render(<Soundboard canUpload={false} userId="x" isAdmin={false} />)
+  it("sin streamer elegido los pads no disparan", async () => {
+    const api = boardServer([sound("s2", "Gong")])
+    render(<Soundboard streamerId={null} {...MOD} />)
 
-    await waitFor(() =>
-      expect(screen.getByLabelText("Volumen de la botonera")).toHaveValue("25")
-    )
+    const pad = await screen.findByRole("button", { name: "Gong" })
+    expect(pad).toBeDisabled()
+    expect(api.to("POST", "/api/sounds/play")).toHaveLength(0)
   })
 
-  it("parar todo pausa los clips que estén sonando", async () => {
-    boardServer([sound("s1", "Aplausos")])
-    render(<Soundboard canUpload={false} userId="x" isAdmin={false} />)
+  it("parar todo envía una pulsación sin clip", async () => {
+    const api = boardServer([])
+    render(<Soundboard streamerId="s-1" {...MOD} />)
 
-    fireEvent.click(await screen.findByRole("button", { name: /Aplausos/ }))
-    fireEvent.click(screen.getByRole("button", { name: "Parar todos los clips" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Parar todos los clips" }))
 
-    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled()
+    await waitFor(() => expect(api.to("POST", "/api/sounds/play")).toHaveLength(1))
+    expect(api.to("POST", "/api/sounds/play")[0].body).toEqual({
+      streamerId: "s-1",
+      soundId: null,
+    })
   })
 
-  it("avisa si el navegador no puede reproducir el clip", async () => {
-    boardServer([sound("s1", "Roto")])
-    vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValueOnce(new Error("nope"))
-    render(<Soundboard canUpload={false} userId="x" isAdmin={false} />)
+  it("avisa si el servidor no puede disparar el clip", async () => {
+    mockApi((call) => {
+      if (call.path === "/api/sounds/play") {
+        return { status: 404, body: { error: "Ese clip ya no existe" } }
+      }
+      return { body: { sounds: [sound("s2", "Roto")] } }
+    })
+    render(<Soundboard streamerId="s-1" {...MOD} />)
 
-    fireEvent.click(await screen.findByRole("button", { name: /Roto/ }))
+    fireEvent.click(await screen.findByRole("button", { name: "Roto" }))
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Roto"))
-    )
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Ese clip ya no existe"))
   })
 })
 
-describe("botonera: permisos", () => {
-  it("un streamer escucha pero no ve el formulario de subida", async () => {
-    boardServer([sound("s1", "Aplausos")])
-    render(<Soundboard canUpload={false} userId="streamer-1" isAdmin={false} />)
-    await screen.findByRole("button", { name: /Aplausos/ })
-
-    expect(screen.queryByText("Subir clip")).not.toBeInTheDocument()
-  })
-
-  it("un mod ve el formulario y puede subir un clip", async () => {
+describe("botonera: subir MP3", () => {
+  it("un mod sube un MP3 desde el botón de subida", async () => {
     const api = boardServer([])
-    render(<Soundboard canUpload userId="mod-1" isAdmin={false} />)
-    await screen.findByText("Todavía no hay clips. Sube el primero abajo.")
+    render(<Soundboard streamerId="s-1" {...MOD} />)
+    await screen.findByText("Sube un MP3 para llenar el primer pad.")
 
-    const file = new File(["x"], "gong.wav", { type: "audio/wav" })
-    await userEvent.upload(screen.getByLabelText("Archivo de audio"), file)
-    await userEvent.click(screen.getByRole("button", { name: /Subir/ }))
+    const file = new File(["x"], "gong.mp3", { type: "audio/mpeg" })
+    await userEvent.upload(screen.getByLabelText("Archivo MP3"), file)
 
     await waitFor(() => expect(api.to("POST", "/api/sounds")).toHaveLength(1))
     expect(toast.success).toHaveBeenCalled()
   })
 
+  it("no acepta ficheros que no sean .mp3", async () => {
+    const api = boardServer([])
+    render(<Soundboard streamerId="s-1" {...MOD} />)
+    await screen.findByText("Sube un MP3 para llenar el primer pad.")
+
+    const wav = new File(["x"], "gong.wav", { type: "audio/wav" })
+    fireEvent.change(screen.getByLabelText("Archivo MP3"), { target: { files: [wav] } })
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Solo se pueden subir archivos MP3"))
+    expect(api.to("POST", "/api/sounds")).toHaveLength(0)
+  })
+
+  it("un streamer escucha pero no ve el botón de subida", async () => {
+    boardServer([sound("s1", "Aplausos")])
+    render(<Soundboard streamerId="s-1" canUpload={false} userId="streamer-1" isAdmin={false} />)
+    await screen.findByRole("button", { name: "Aplausos" })
+
+    expect(screen.queryByText("Subir MP3")).not.toBeInTheDocument()
+  })
+})
+
+describe("botonera: borrar", () => {
   it("solo ofrece borrar los clips propios, o todos si es admin", async () => {
     const sounds = [sound("s1", "Mío", "mod-1"), sound("s2", "Ajeno", "mod-2")]
 
     boardServer(sounds)
-    const mod = render(<Soundboard canUpload userId="mod-1" isAdmin={false} />)
+    const mod = render(<Soundboard streamerId="s-1" {...MOD} />)
     expect(await screen.findByRole("button", { name: "Borrar Mío" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Borrar Ajeno" })).not.toBeInTheDocument()
     mod.unmount()
 
     boardServer(sounds)
-    render(<Soundboard canUpload userId="admin-1" isAdmin />)
+    render(<Soundboard streamerId="s-1" canUpload userId="admin-1" isAdmin />)
     expect(await screen.findByRole("button", { name: "Borrar Ajeno" })).toBeInTheDocument()
   })
 
-  it("borrar un clip lo quita de la lista", async () => {
+  it("borrar un clip lo manda al servidor", async () => {
     const api = boardServer([sound("s1", "Mío", "mod-1")])
-    render(<Soundboard canUpload userId="mod-1" isAdmin={false} />)
+    render(<Soundboard streamerId="s-1" {...MOD} />)
 
     fireEvent.click(await screen.findByRole("button", { name: "Borrar Mío" }))
 

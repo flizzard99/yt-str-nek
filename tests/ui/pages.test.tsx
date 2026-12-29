@@ -11,7 +11,6 @@ import { getSession } from "@/lib/auth"
 import { listStreamers } from "@/lib/streamers"
 import { ModDashboard } from "@/components/queue/mod-dashboard"
 import { Player } from "@/components/player/player"
-import { Soundboard } from "@/components/soundboard/soundboard"
 
 // Las páginas son componentes de servidor: aquí se comprueba qué deciden
 // (redirigir, qué cola abrir, qué mostrar) con una sesión y unos streamers
@@ -26,7 +25,7 @@ vi.mock("@/lib/streamers", () => ({ listStreamers: vi.fn() }))
 vi.mock("@/lib/avatars", () => ({ getAvatarUrl: vi.fn().mockResolvedValue(null) }))
 vi.mock("@/components/queue/mod-dashboard", () => ({ ModDashboard: () => null }))
 vi.mock("@/components/player/player", () => ({ Player: () => null }))
-vi.mock("@/components/soundboard/soundboard", () => ({ Soundboard: () => null }))
+vi.mock("@/components/soundboard/soundboard-player", () => ({ SoundboardPlayer: () => null }))
 vi.mock("@/components/users/users-manager", () => ({
   UsersManager: () => <div>gestor de usuarios</div>,
 }))
@@ -106,6 +105,11 @@ describe("página del panel (/mod)", () => {
       streamers: [A],
       initialStreamerId: "s1",
     })
+    expect(childOfType(page, ModDashboard).props.soundboard).toEqual({
+      canUpload: false,
+      userId: "s1",
+      isAdmin: false,
+    })
   })
 
   it("sin streamer en la URL abre la cola del primero", async () => {
@@ -132,9 +136,7 @@ describe("página del panel (/mod)", () => {
       initialStreamerId: "s2",
       fromUrl: true,
     })
-    const soundboard = childOfType(page, ModDashboard).props.soundboard as ReactElement
-    expect(soundboard.type).toBe(Soundboard)
-    expect(soundboard.props).toMatchObject({
+    expect(childOfType(page, ModDashboard).props.soundboard).toEqual({
       canUpload: true,
       userId: "u1",
       isAdmin: true,

@@ -15,21 +15,16 @@ describe("sniffAudioType", () => {
     )
   })
 
-  it("reconoce WAV, OGG y M4A", () => {
-    expect(sniffAudioType(bytes("RIFF\x00\x00\x00\x00WAVEfmt "))).toBe("audio/wav")
-    expect(sniffAudioType(bytes("OggS\x00\x02\x00\x00\x00\x00\x00\x00"))).toBe("audio/ogg")
-    expect(sniffAudioType(bytes("\x00\x00\x00\x20ftypM4A \x00\x00"))).toBe("audio/mp4")
-  })
-
-  it("rechaza imágenes, texto y ficheros demasiado pequeños", () => {
+  it("rechaza otros audios, imágenes y texto aunque tengan extensión .mp3", () => {
+    expect(sniffAudioType(bytes("RIFF\x00\x00\x00\x00WAVEfmt "))).toBeNull()
+    expect(sniffAudioType(bytes("OggS\x00\x02\x00\x00\x00\x00\x00\x00"))).toBeNull()
     expect(sniffAudioType(bytes("\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"))).toBeNull()
-    expect(sniffAudioType(bytes("hola, esto es texto normal"))).toBeNull()
-    expect(sniffAudioType(new Uint8Array([0x49, 0x44, 0x33]))).toBeNull()
+    expect(sniffAudioType(bytes("<html><body>no soy audio</body></html>"))).toBeNull()
   })
 
-  it("no se deja engañar por la extensión: manda lo que hay en los bytes", () => {
-    // Un fichero de texto llamado "clip.mp3" no pasa
-    expect(sniffAudioType(bytes("<html><body>no soy audio</body></html>"))).toBeNull()
+  it("rechaza ficheros demasiado pequeños", () => {
+    expect(sniffAudioType(new Uint8Array([0x49, 0x44]))).toBeNull()
+    expect(sniffAudioType(new Uint8Array([]))).toBeNull()
   })
 })
 

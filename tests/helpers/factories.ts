@@ -9,6 +9,7 @@ export async function resetDatabase(): Promise<void> {
   await prisma.queueItem.deleteMany()
   await prisma.historyItem.deleteMany()
   await prisma.song.deleteMany()
+  await prisma.soundTrigger.deleteMany()
   await prisma.sound.deleteMany()
   await prisma.user.deleteMany()
 }

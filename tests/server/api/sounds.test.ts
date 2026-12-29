@@ -13,12 +13,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** Un WAV mínimo y válido de `size` bytes. */
-function wavFile(size = 64, name = "clip.wav") {
+/** Un MP3 mínimo y válido de `size` bytes: cabecera ID3 y relleno. */
+function mp3File(size = 64, name = "clip.mp3") {
   const data = new Uint8Array(size)
-  data.set([...new TextEncoder().encode("RIFF")], 0)
-  data.set([...new TextEncoder().encode("WAVE")], 8)
-  return new File([data], name, { type: "audio/wav" })
+  data.set([0x49, 0x44, 0x33], 0)
+  return new File([data], name, { type: "audio/mpeg" })
 }
 
 function uploadRequest(file: File | null, name?: string) {
@@ -30,7 +29,7 @@ function uploadRequest(file: File | null, name?: string) {
 
 async function uploadAs(role: "mod" | "admin" | "streamer", name?: string) {
   const user = await signInAsNew(role)
-  const res = await upload(uploadRequest(wavFile(64), name))
+  const res = await upload(uploadRequest(mp3File(64), name))
   return { user, res, body: await readJson(res) }
 }
 
@@ -43,26 +42,26 @@ describe("GET /api/sounds", () => {
   it("un streamer ve los clips y puede escucharlos, pero no subirlos", async () => {
     const mod = await createUser("mod")
     await signInAs(toSession(mod))
-    await upload(uploadRequest(wavFile(64), "Aplausos"))
+    await upload(uploadRequest(mp3File(64), "Aplausos"))
 
     await signInAsNew("streamer")
     const body = await readJson(await list())
     expect(body.sounds.map((s: { name: string }) => s.name)).toEqual(["Aplausos"])
     expect(body.sounds[0]).not.toHaveProperty("data")
 
-    const res = await upload(uploadRequest(wavFile(64)))
+    const res = await upload(uploadRequest(mp3File(64)))
     expect(res.status).toBe(403)
   })
 })
 
 describe("POST /api/sounds", () => {
-  it("un mod sube un WAV y queda con su nombre y su autor", async () => {
+  it("un mod sube un MP3 y queda con su nombre y su autor", async () => {
     const { user, res, body } = await uploadAs("mod", "Aplausos")
 
     expect(res.status).toBe(201)
     expect(body.sound).toMatchObject({ name: "Aplausos", uploadedById: user.id })
     const stored = await prisma.sound.findUniqueOrThrow({ where: { id: body.sound.id } })
-    expect(stored.mimeType).toBe("audio/wav")
+    expect(stored.mimeType).toBe("audio/mpeg")
     expect(stored.size).toBe(64)
   })
 
@@ -71,7 +70,7 @@ describe("POST /api/sounds", () => {
     expect(body.sound.name).toBe("clip")
   })
 
-  it("rechaza un fichero que no es audio aunque se llame .mp3", async () => {
+  it("rechaza un fichero que no es MP3 aunque se llame .mp3", async () => {
     await signInAsNew("mod")
     const fake = new File(["<html>no soy audio</html>"], "falso.mp3", { type: "audio/mpeg" })
 
@@ -80,15 +79,25 @@ describe("POST /api/sounds", () => {
     expect(await prisma.sound.count()).toBe(0)
   })
 
+  it("rechaza un WAV aunque sea audio: la botonera solo admite MP3", async () => {
+    await signInAsNew("mod")
+    const wav = new Uint8Array(64)
+    wav.set([...new TextEncoder().encode("RIFF")], 0)
+    wav.set([...new TextEncoder().encode("WAVE")], 8)
+
+    const res = await upload(uploadRequest(new File([wav], "clip.wav", { type: "audio/wav" })))
+    expect(res.status).toBe(400)
+  })
+
   it("rechaza un envío sin fichero y un fichero vacío", async () => {
     await signInAsNew("mod")
     expect((await upload(uploadRequest(null))).status).toBe(400)
-    expect((await upload(uploadRequest(new File([], "vacio.wav")))).status).toBe(400)
+    expect((await upload(uploadRequest(new File([], "vacio.mp3")))).status).toBe(400)
   })
 
   it("rechaza un audio por encima del límite de tamaño", async () => {
     await signInAsNew("mod")
-    const res = await upload(uploadRequest(wavFile(SOUND_MAX_BYTES + 1)))
+    const res = await upload(uploadRequest(mp3File(SOUND_MAX_BYTES + 1)))
     expect(res.status).toBe(413)
   })
 })
@@ -96,13 +105,13 @@ describe("POST /api/sounds", () => {
 describe("GET /api/sounds/[id]/audio", () => {
   it("devuelve el audio con su tipo real", async () => {
     await signInAsNew("mod")
-    const { sound } = await readJson(await upload(uploadRequest(wavFile(64), "Gong")))
+    const { sound } = await readJson(await upload(uploadRequest(mp3File(64), "Gong")))
 
     await signInAsNew("streamer")
     const res = await audio(new Request("http://localhost/api"), routeParams({ id: sound.id }))
 
     expect(res.status).toBe(200)
-    expect(res.headers.get("Content-Type")).toBe("audio/wav")
+    expect(res.headers.get("Content-Type")).toBe("audio/mpeg")
     expect((await res.arrayBuffer()).byteLength).toBe(64)
   })
 
@@ -115,12 +124,8 @@ describe("GET /api/sounds/[id]/audio", () => {
 
 describe("DELETE /api/sounds/[id]", () => {
   it("quien subió el clip puede borrarlo", async () => {
-    const { sound } = await readJson(
-      await (async () => {
-        await signInAsNew("mod")
-        return upload(uploadRequest(wavFile(64), "Propio"))
-      })()
-    )
+    await signInAsNew("mod")
+    const { sound } = await readJson(await upload(uploadRequest(mp3File(64), "Propio")))
 
     const res = await remove(new Request("http://localhost/api"), routeParams({ id: sound.id }))
     expect(res.status).toBe(200)
@@ -130,7 +135,7 @@ describe("DELETE /api/sounds/[id]", () => {
   it("otro mod no puede borrar un clip ajeno, pero un admin sí", async () => {
     const owner = await createUser("mod")
     await signInAs(toSession(owner))
-    const { sound } = await readJson(await upload(uploadRequest(wavFile(64), "Ajeno")))
+    const { sound } = await readJson(await upload(uploadRequest(mp3File(64), "Ajeno")))
 
     await signInAsNew("mod")
     const denied = await remove(new Request("http://localhost/api"), routeParams({ id: sound.id }))

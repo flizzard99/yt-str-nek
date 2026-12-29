@@ -2,11 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Loader2, Music4, Square, Trash2, Upload, Volume2 } from "lucide-react"
+import { Loader2, Square, Trash2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { SOUND_MAX_BYTES, SOUND_NAME_MAX } from "@/lib/sound-limits"
+import { cn } from "@/lib/utils"
+import { SOUND_MAX_BYTES } from "@/lib/sound-limits"
 
 export interface SoundSummary {
   id: string
@@ -17,7 +16,7 @@ export interface SoundSummary {
   uploadedBy: { username: string } | null
 }
 
-interface SoundboardProps {
+export interface SoundboardPermissions {
   /** Admin y mod pueden subir clips. */
   canUpload: boolean
   /** Quién está dentro: un clip solo lo borra quien lo subió o un admin. */
@@ -25,26 +24,34 @@ interface SoundboardProps {
   isAdmin: boolean
 }
 
-const VOLUME_KEY = "sakura-soundboard-volume"
-const DEFAULT_VOLUME = 80
+interface SoundboardProps extends SoundboardPermissions {
+  /** Streamer cuyo reproductor suena. Sin él, los pads no disparan. */
+  streamerId: string | null
+  streamerName?: string
+}
+
+/** Como el Akai MPD218: una rejilla de 4 columnas con 16 pads como mínimo. */
+const PAD_COLUMNS = 4
+const MIN_PADS = 16
+/** Tiempo que el pad se queda encendido al dispararlo. */
+const FLASH_MS = 350
 
 /**
- * Botonera de clips de audio. Su volumen es independiente del de la música del
- * reproductor, y se guarda en este navegador.
+ * Botonera de pads para el panel de moderación. Cada pulsación se envía al
+ * reproductor del streamer, que es el que hace sonar el clip.
  */
-export function Soundboard({ canUpload, userId, isAdmin }: SoundboardProps) {
+export function Soundboard({
+  streamerId,
+  streamerName,
+  canUpload,
+  userId,
+  isAdmin,
+}: SoundboardProps) {
   const [sounds, setSounds] = useState<SoundSummary[]>([])
   const [loading, setLoading] = useState(true)
-  const [volume, setVolume] = useState(DEFAULT_VOLUME)
-  const [name, setName] = useState("")
   const [uploading, setUploading] = useState(false)
+  const [flashId, setFlashId] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
-
-  // Un elemento de audio por clip, que se clona en cada disparo para que
-  // varios clips puedan sonar a la vez sin esperar a la descarga.
-  const baseRef = useRef(new Map<string, HTMLAudioElement>())
-  const activeRef = useRef(new Set<HTMLAudioElement>())
-  const volumeRef = useRef(DEFAULT_VOLUME)
 
   const loadSounds = useCallback(async () => {
     try {
@@ -68,73 +75,48 @@ export function Soundboard({ canUpload, userId, isAdmin }: SoundboardProps) {
     void loadSounds()
   }, [loadSounds])
 
-  // El volumen guardado se lee al montar, porque localStorage no existe en el servidor
-  useEffect(() => {
-    try {
-      const saved = Number(window.localStorage.getItem(VOLUME_KEY))
-      if (Number.isFinite(saved) && window.localStorage.getItem(VOLUME_KEY) !== null) {
-        const clamped = Math.max(0, Math.min(100, saved))
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setVolume(clamped)
-        volumeRef.current = clamped
-      }
-    } catch {
-      // Sin acceso a localStorage se queda el volumen por defecto
+  async function trigger(soundId: string | null) {
+    if (!streamerId) {
+      toast.error("Elige la cola de un streamer para disparar la botonera")
+      return
     }
-  }, [])
-
-  // Para la botonera al salir de la página
-  useEffect(() => {
-    const active = activeRef.current
-    return () => {
-      active.forEach((clip) => clip.pause())
-      active.clear()
-    }
-  }, [])
-
-  function changeVolume(next: number) {
-    const value = Math.max(0, Math.min(100, next))
-    setVolume(value)
-    volumeRef.current = value
-    activeRef.current.forEach((clip) => {
-      clip.volume = value / 100
+    const res = await fetch("/api/sounds/play", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ streamerId, soundId }),
     })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data.error ?? "No se pudo disparar el clip")
+    }
+  }
+
+  async function press(sound: SoundSummary) {
     try {
-      window.localStorage.setItem(VOLUME_KEY, String(value))
-    } catch {
-      // Sin localStorage el volumen vale para esta sesión
+      await trigger(sound.id)
+      setFlashId(sound.id)
+      window.setTimeout(() => setFlashId((current) => (current === sound.id ? null : current)), FLASH_MS)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo disparar el clip")
     }
   }
 
-  function playSound(sound: SoundSummary) {
-    let base = baseRef.current.get(sound.id)
-    if (!base) {
-      base = new Audio(`/api/sounds/${sound.id}/audio`)
-      base.preload = "auto"
-      baseRef.current.set(sound.id, base)
+  async function stopAll() {
+    try {
+      await trigger(null)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo parar la botonera")
     }
-
-    const clip = base.cloneNode(true) as HTMLAudioElement
-    clip.volume = volumeRef.current / 100
-    activeRef.current.add(clip)
-    clip.onended = () => activeRef.current.delete(clip)
-
-    clip.play().catch(() => {
-      activeRef.current.delete(clip)
-      toast.error(`No se pudo reproducir "${sound.name}"`)
-    })
   }
 
-  function stopAll() {
-    activeRef.current.forEach((clip) => clip.pause())
-    activeRef.current.clear()
-  }
-
-  async function upload(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const file = fileRef.current?.files?.[0]
-    if (!file) {
-      toast.error("Elige un archivo de audio")
+  async function upload(file: File | undefined) {
+    if (!file) return
+    if (!/\.mp3$/i.test(file.name)) {
+      toast.error("Solo se pueden subir archivos MP3")
+      return
+    }
+    if (file.size > SOUND_MAX_BYTES) {
+      toast.error(`El archivo supera el máximo de ${Math.round(SOUND_MAX_BYTES / 1_000_000)} MB`)
       return
     }
 
@@ -142,19 +124,17 @@ export function Soundboard({ canUpload, userId, isAdmin }: SoundboardProps) {
     try {
       const form = new FormData()
       form.append("file", file)
-      form.append("name", name)
       const res = await fetch("/api/sounds", { method: "POST", body: form })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        toast.error(data.error ?? "No se pudo subir el audio")
+        toast.error(data.error ?? "No se pudo subir el MP3")
         return
       }
       toast.success(`"${data.sound.name}" añadido a la botonera`)
-      setName("")
       if (fileRef.current) fileRef.current.value = ""
       await loadSounds()
     } catch {
-      toast.error("No se pudo subir el audio")
+      toast.error("No se pudo subir el MP3")
     } finally {
       setUploading(false)
     }
@@ -168,7 +148,6 @@ export function Soundboard({ canUpload, userId, isAdmin }: SoundboardProps) {
         toast.error(data.error ?? "No se pudo borrar el clip")
         return
       }
-      baseRef.current.delete(sound.id)
       toast.success(`"${sound.name}" borrado`)
       await loadSounds()
     } catch {
@@ -176,111 +155,127 @@ export function Soundboard({ canUpload, userId, isAdmin }: SoundboardProps) {
     }
   }
 
-  return (
-    <Card className="gap-0 border-2 border-border/60 py-0">
-      <CardHeader className="gap-1 border-b border-border/60 px-4 py-4">
-        <CardTitle className="font-heading text-base">Botonera</CardTitle>
-        <CardDescription>Clips de audio que suenan por encima de la música.</CardDescription>
-      </CardHeader>
+  const total = Math.max(MIN_PADS, Math.ceil(sounds.length / PAD_COLUMNS) * PAD_COLUMNS)
+  const emptySlots = Array.from({ length: total - sounds.length }, (_, i) => i)
 
-      <CardContent className="space-y-4 p-4">
-        <div className="flex items-center gap-3">
-          <Volume2 className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <div className="group relative flex-1">
-            <input
-              type="range"
-              className="player-range"
-              min={0}
-              max={100}
-              step={1}
-              value={volume}
-              onChange={(e) => changeVolume(Number(e.target.value))}
-              aria-label="Volumen de la botonera"
-              aria-valuetext={`${volume}%`}
-            />
-          </div>
-          <span className="w-9 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-            {volume}%
-          </span>
-          <Button variant="outline" size="sm" onClick={stopAll} aria-label="Parar todos los clips">
+  return (
+    <section className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-xl">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="font-heading text-sm font-semibold tracking-wide text-zinc-100">
+            Botonera
+          </h2>
+          <p className="truncate text-xs text-zinc-500">
+            {streamerId
+              ? `Suena en el reproductor de ${streamerName ?? "el streamer"}`
+              : "Elige una cola para disparar los clips"}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {canUpload && (
+            <>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".mp3,audio/mpeg"
+                className="hidden"
+                aria-label="Archivo MP3"
+                onChange={(e) => void upload(e.target.files?.[0])}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={uploading}
+                onClick={() => fileRef.current?.click()}
+                className="border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
+                Subir MP3
+              </Button>
+            </>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void stopAll()}
+            aria-label="Parar todos los clips"
+            className="border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-zinc-100"
+          >
             <Square className="fill-current" />
             Parar todo
           </Button>
         </div>
+      </header>
 
+      <div className="p-4">
         {loading ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Cargando botonera…</p>
-        ) : sounds.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            {canUpload
-              ? "Todavía no hay clips. Sube el primero abajo."
-              : "Todavía no hay clips en la botonera."}
-          </p>
+          <div className="flex justify-center py-10">
+            <Loader2 className="h-5 w-5 animate-spin text-pink-400" />
+          </div>
         ) : (
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <ul className="grid grid-cols-4 gap-3">
             {sounds.map((sound) => {
               const canDelete = isAdmin || sound.uploadedById === userId
+              const lit = flashId === sound.id
               return (
-                <li key={sound.id} className="flex min-w-0 items-stretch gap-1">
-                  <Button
-                    variant="secondary"
-                    className="h-auto min-w-0 flex-1 justify-start gap-2 py-2.5 text-left transition-transform active:scale-[0.98]"
-                    onClick={() => playSound(sound)}
+                <li key={sound.id} className="group relative">
+                  <button
+                    type="button"
+                    onClick={() => void press(sound)}
+                    disabled={!streamerId}
                     title={sound.name}
+                    aria-label={sound.name}
+                    className={cn(
+                      "relative flex aspect-square w-full flex-col items-center justify-end overflow-hidden rounded-md border px-2 pb-3 pt-6 text-center transition-all duration-100 active:translate-y-[2px] disabled:cursor-not-allowed disabled:opacity-40",
+                      lit
+                        ? "border-pink-400/80 bg-gradient-to-b from-pink-500/50 to-zinc-900 text-pink-50 shadow-[0_0_18px_rgba(244,114,182,0.6),inset_0_1px_0_rgba(255,255,255,0.15)]"
+                        : "border-zinc-700 bg-gradient-to-b from-zinc-700 to-zinc-900 text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_3px_0_#09090b] active:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_0_#09090b]"
+                    )}
                   >
-                    <Music4 className="text-primary" />
-                    <span className="truncate">{sound.name}</span>
-                  </Button>
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "absolute left-1/2 top-2 h-1 w-7 -translate-x-1/2 rounded-full transition-shadow duration-100",
+                        lit
+                          ? "bg-pink-300 shadow-[0_0_8px_2px_rgba(244,114,182,0.9)]"
+                          : "bg-zinc-600"
+                      )}
+                    />
+                    <span className="line-clamp-2 text-[11px] font-semibold uppercase leading-tight tracking-wider">
+                      {sound.name}
+                    </span>
+                  </button>
                   {canDelete && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="shrink-0 text-muted-foreground hover:text-destructive"
+                    <button
+                      type="button"
                       onClick={() => void remove(sound)}
                       aria-label={`Borrar ${sound.name}`}
+                      className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 text-zinc-400 opacity-0 transition-opacity hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100"
                     >
-                      <Trash2 />
-                    </Button>
+                      <Trash2 className="h-3 w-3" />
+                    </button>
                   )}
                 </li>
               )
             })}
+            {emptySlots.map((i) => (
+              <li
+                key={`empty-${i}`}
+                aria-hidden
+                className="aspect-square rounded-md border border-dashed border-zinc-800 bg-zinc-900/50"
+              />
+            ))}
           </ul>
         )}
 
-        {canUpload && (
-          <form
-            onSubmit={upload}
-            className="space-y-3 rounded-lg border border-dashed border-border/80 p-3"
-          >
-            <p className="text-sm font-medium">Subir clip</p>
-            <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-              <Input
-                ref={fileRef}
-                type="file"
-                accept=".mp3,.wav,.ogg,.m4a,audio/*"
-                aria-label="Archivo de audio"
-                className="h-9 text-sm"
-              />
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Nombre (opcional)"
-                maxLength={SOUND_NAME_MAX}
-                aria-label="Nombre del clip"
-                className="h-9 text-sm"
-              />
-              <Button type="submit" disabled={uploading} className="h-9">
-                {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
-                Subir
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              MP3, WAV, OGG o M4A. Máximo {Math.round(SOUND_MAX_BYTES / 1_000_000)} MB por clip.
-            </p>
-          </form>
+        {!loading && sounds.length === 0 && (
+          <p className="mt-3 text-center text-xs text-zinc-500">
+            {canUpload
+              ? "Sube un MP3 para llenar el primer pad."
+              : "Todavía no hay clips en la botonera."}
+          </p>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   )
 }

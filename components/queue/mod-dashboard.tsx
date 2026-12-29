@@ -10,6 +10,7 @@ import { YoutubeSearch } from "@/components/search/youtube-search"
 import { AddByUrlForm } from "@/components/search/add-by-url-form"
 import { QueueList } from "@/components/queue/queue-list"
 import { HistoryList } from "@/components/history/history-list"
+import { Soundboard, type SoundboardPermissions } from "@/components/soundboard/soundboard"
 import { StreamerSelect } from "@/components/streamers/streamer-select"
 import { NAV_TRANSITION, ViewTransition } from "@/components/ui/view-transition"
 import { useQueue } from "@/hooks/use-queue"
@@ -27,8 +28,8 @@ interface ModDashboardProps {
   initialStreamerId: string | null
   /** Si el streamer venía pedido en la URL: entonces manda sobre lo recordado. */
   fromUrl: boolean
-  /** Botonera de clips. Se muestra aunque no haya ningún streamer. */
-  soundboard?: React.ReactNode
+  /** Permisos de la botonera de pads, que se muestra también sin streamer. */
+  soundboard: SoundboardPermissions
 }
 
 /**
@@ -144,7 +145,7 @@ function ModDashboardContent({
               )}
             </CardContent>
           </Card>
-          {soundboard}
+          <Soundboard streamerId={null} {...soundboard} />
         </main>
       ) : (
         <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] border-x border-border/60 shadow-[0_1px_1px_rgba(0,0,0,0.01)]">
@@ -163,10 +164,14 @@ function ModDashboardContent({
               onResolved={setPreloaded}
               disabled={queueFull}
             />
+            <Soundboard
+              streamerId={streamer.id}
+              streamerName={streamer.username}
+              {...soundboard}
+            />
           </section>
 
           <section className="flex flex-col gap-6">
-            {soundboard}
             <Card>
               <CardHeader className="flex-row items-center justify-between space-y-0">
                 <CardTitle className="flex min-w-0 items-center gap-2 text-base">

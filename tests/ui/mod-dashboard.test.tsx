@@ -1,11 +1,18 @@
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { toast } from "sonner"
 import { ModDashboard } from "@/components/queue/mod-dashboard"
 import type { HistoryItem, QueueItem } from "@/types"
 import { mockApi } from "../helpers/fetch"
 import { router } from "../helpers/navigation"
+
+// La botonera tiene su propia prueba: aquí solo importa qué streamer recibe.
+vi.mock("@/components/soundboard/soundboard", () => ({
+  Soundboard: ({ streamerId }: { streamerId: string | null }) => (
+    <div>botonera de {streamerId ?? "nadie"}</div>
+  ),
+}))
 
 const STREAMERS = [
   { id: "s1", username: "directo" },
@@ -109,28 +116,25 @@ function renderDashboard(props: Partial<Parameters<typeof ModDashboard>[0]> = {}
       streamers={STREAMERS}
       initialStreamerId="s1"
       fromUrl={false}
+      soundboard={{ canUpload: false, userId: "u1", isAdmin: false }}
       {...props}
     />
   )
 }
 
 describe("panel de moderadores", () => {
-  it("muestra la botonera en el panel", () => {
+  it("la botonera dispara en la cola del streamer abierto", async () => {
     dashboardServer()
-    renderDashboard({ soundboard: <div>botonera de prueba</div> })
+    renderDashboard()
 
-    expect(screen.getByText("botonera de prueba")).toBeInTheDocument()
+    expect(await screen.findByText("botonera de s1")).toBeInTheDocument()
   })
 
-  it("muestra la botonera aunque no haya ningún streamer", () => {
+  it("la botonera sigue visible sin streamer, sin disparar a nadie", () => {
     dashboardServer()
-    renderDashboard({
-      streamers: [],
-      initialStreamerId: null,
-      soundboard: <div>botonera de prueba</div>,
-    })
+    renderDashboard({ streamers: [], initialStreamerId: null })
 
-    expect(screen.getByText("botonera de prueba")).toBeInTheDocument()
+    expect(screen.getByText("botonera de nadie")).toBeInTheDocument()
   })
 
   it("muestra la cola y el historial del streamer con el que se abre", async () => {

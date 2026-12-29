@@ -13,40 +13,56 @@ datasource db {
 }
 
 model User {
-  id        String      @id @default(cuid())
-  username  String      @unique
-  password  String
-  role      String      @default("mod")
+  id            String         @id @default(cuid())
+  username      String         @unique
+  password      String
+  role          String         @default("mod")
   // Volumen con el que le gusta escuchar al usuario, de 0 a 100.
   // Null significa que todavia no ha elegido ninguno.
-  volume    Int?
+  volume        Int?
   // Fondo de la interfaz que prefiere el usuario: "normal" o "otaku".
-  artStyle  String      @default("normal")
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
-  addedBy   QueueItem[] @relation("AddedByUser")
+  artStyle      String         @default("normal")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  addedBy       QueueItem[]    @relation("AddedByUser")
   // Solo se usan si el usuario es streamer: su cola y lo que ya sonó en ella.
-  queue     QueueItem[]   @relation("StreamerQueue")
-  history   HistoryItem[] @relation("StreamerHistory")
+  queue         QueueItem[]    @relation("StreamerQueue")
+  history       HistoryItem[]  @relation("StreamerHistory")
   // Foto de perfil, si la ha subido. Va en su propia tabla para que las
   // consultas de usuario no arrastren la imagen.
-  avatar    Avatar?      @relation("UserAvatar")
+  avatar        Avatar?        @relation("UserAvatar")
   // Clips de la botonera que ha subido.
-  sounds    Sound[]      @relation("UploadedSounds")
+  sounds        Sound[]        @relation("UploadedSounds")
+  // Pulsaciones de la botonera dirigidas a la cola de este streamer.
+  soundTriggers SoundTrigger[] @relation("SoundTriggerStreamer")
 }
 
 // Clip de audio de la botonera. Se guarda en la base de datos por la misma
 // razón que las fotos de perfil: el disco de Vercel es temporal.
 model Sound {
-  id           String   @id @default(cuid())
+  id           String         @id @default(cuid())
   name         String
   // Tipo real del audio, deducido de sus bytes: "audio/mpeg", "audio/wav"...
   mimeType     String
   size         Int
   data         Bytes
   uploadedById String?
-  uploadedBy   User?    @relation("UploadedSounds", fields: [uploadedById], references: [id], onDelete: SetNull)
-  createdAt    DateTime @default(now())
+  uploadedBy   User?          @relation("UploadedSounds", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime       @default(now())
+  triggers     SoundTrigger[]
+}
+
+// Pulsación de un pad, pendiente de llegar al reproductor del streamer. Sin
+// soundId significa "parar todo". El reproductor la recoge por sondeo.
+model SoundTrigger {
+  id         Int      @id @default(autoincrement())
+  streamerId String
+  streamer   User     @relation("SoundTriggerStreamer", fields: [streamerId], references: [id], onDelete: Cascade)
+  soundId    String?
+  sound      Sound?   @relation(fields: [soundId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([streamerId, id])
 }
 
 // La foto de perfil del usuario.
@@ -65,33 +81,33 @@ model Avatar {
 }
 
 model Song {
-  id           String        @id @default(cuid())
+  id            String        @id @default(cuid())
   // Plataforma de origen: "youtube" o "soundcloud". Cada una usa su propio
   // identificador: youtubeId o soundcloudUrl (la URL canónica de la pista).
-  provider     String        @default("youtube")
-  youtubeId    String?       @unique
-  soundcloudUrl String?      @unique
-  title        String
-  channel      String
-  thumbnail    String
-  durationSec  Int?
-  createdAt    DateTime      @default(now())
-  queueItems   QueueItem[]
-  historyItems HistoryItem[]
+  provider      String        @default("youtube")
+  youtubeId     String?       @unique
+  soundcloudUrl String?       @unique
+  title         String
+  channel       String
+  thumbnail     String
+  durationSec   Int?
+  createdAt     DateTime      @default(now())
+  queueItems    QueueItem[]
+  historyItems  HistoryItem[]
 }
 
 model QueueItem {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   position      Int
   requesterName String?
   addedById     String?
-  addedBy       User?    @relation("AddedByUser", fields: [addedById], references: [id])
+  addedBy       User?     @relation("AddedByUser", fields: [addedById], references: [id])
   songId        String
-  song          Song     @relation(fields: [songId], references: [id])
+  song          Song      @relation(fields: [songId], references: [id])
   // Dueño de la cola. Cada streamer tiene la suya, con sus propias posiciones.
   streamerId    String
-  streamer      User     @relation("StreamerQueue", fields: [streamerId], references: [id], onDelete: Cascade)
-  createdAt     DateTime @default(now())
+  streamer      User      @relation("StreamerQueue", fields: [streamerId], references: [id], onDelete: Cascade)
+  createdAt     DateTime  @default(now())
   playedAt      DateTime?
 
   @@index([streamerId, position])

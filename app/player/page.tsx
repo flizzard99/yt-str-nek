@@ -1,13 +1,13 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { Radio } from "lucide-react"
-import { ADMIN_ROLES, getSession, hasRole, PANEL_ROLES } from "@/lib/auth"
+import { getSession, hasRole, PANEL_ROLES } from "@/lib/auth"
 import { getAvatarUrl } from "@/lib/avatars"
 import { SITE } from "@/lib/site"
 import { listStreamers } from "@/lib/streamers"
 import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/card"
 import { Player } from "@/components/player/player"
-import { Soundboard } from "@/components/soundboard/soundboard"
+import { SoundboardPlayer } from "@/components/soundboard/soundboard-player"
 import { PageTransition } from "@/components/ui/view-transition"
 import { AppHeader } from "@/components/layout/app-header"
 
@@ -50,11 +50,7 @@ export default async function PlayerPage({
         />
 
         <div className="mx-auto max-w-3xl px-4 pb-10">
-          <Soundboard
-            canUpload={hasRole(session, PANEL_ROLES)}
-            userId={session.id}
-            isAdmin={hasRole(session, ADMIN_ROLES)}
-          />
+          <SoundboardPlayer streamerId={streamer.id} />
         </div>
       </>
     )
