@@ -1,13 +1,13 @@
-import Link from "next/link"
 import { redirect } from "next/navigation"
-import { ArrowLeft } from "lucide-react"
 import { getSession, hasRole, ADMIN_ROLES } from "@/lib/auth"
-import { buttonVariants } from "@/components/ui/button"
-import { ThemeToggle } from "@/components/theme/theme-toggle"
+import { getAvatarUrl } from "@/lib/avatars"
+import { SITE } from "@/lib/site"
 import { UsersManager } from "@/components/users/users-manager"
+import { PageTransition } from "@/components/ui/view-transition"
+import { AppHeader } from "@/components/layout/app-header"
 
 export const metadata = {
-  title: "Usuarios · yt-str-nek",
+  title: `Usuarios · ${SITE.name}`,
 }
 
 export default async function UsersPage() {
@@ -15,29 +15,17 @@ export default async function UsersPage() {
   if (!session) redirect("/login?callbackUrl=/users")
   if (!hasRole(session, ADMIN_ROLES)) redirect("/mod")
 
+  const avatarUrl = await getAvatarUrl(session.id)
+
   return (
-    <div className="mx-auto min-h-screen max-w-3xl space-y-6 p-6">
-      <div className="flex items-center justify-between gap-2">
-        <Link
-          href="/mod"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Volver al panel
-        </Link>
-        <ThemeToggle />
-      </div>
+    <>
+      <AppHeader session={session} active="users" avatarUrl={avatarUrl} />
 
-      <UsersManager />
-
-      <div className="flex justify-center gap-3 pt-2">
-        <Link href="/mod" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-          Panel de moderadores
-        </Link>
-        <Link href="/player" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-          Reproductor
-        </Link>
-      </div>
-    </div>
+      <PageTransition>
+        <div className="mx-auto min-h-[calc(100dvh-3.5rem)] max-w-3xl space-y-6 p-6">
+          <UsersManager />
+        </div>
+      </PageTransition>
+    </>
   )
 }
