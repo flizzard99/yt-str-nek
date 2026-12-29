@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Square, Volume2 } from "lucide-react"
+import { Square } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import WakeSlider from "@/components/ui/wake-slider"
 
 interface TriggerEvent {
   id: number
@@ -192,32 +193,29 @@ export function SoundboardPlayer({ streamerId }: { streamerId: string }) {
   }
 
   return (
-    <Card className="gap-0 border-2 border-border/60 py-0">
-      <CardHeader className="gap-1 border-b border-border/60 px-4 py-4">
+    <Card className="aspect-square gap-0 border-2 border-border/60 py-0">
+      <CardHeader className="gap-1 px-4 pt-4 pb-2">
         <CardTitle className="font-heading text-base">Botonera</CardTitle>
-        <CardDescription>
-          Los clips que pulsa el moderador suenan aquí. Este volumen es solo de la botonera.
-        </CardDescription>
+        <CardDescription>Volumen de los clips del moderador.</CardDescription>
       </CardHeader>
 
-      <CardContent className="flex items-center gap-3 p-4">
-        <Volume2 className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <div className="group relative flex-1">
-          <input
-            type="range"
-            className="player-range"
-            min={0}
-            max={100}
-            step={1}
-            value={volume}
-            onChange={(e) => changeVolume(Number(e.target.value))}
-            aria-label="Volumen de la botonera"
-            aria-valuetext={`${volume}%`}
-          />
-        </div>
-        <span className="w-9 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-          {volume}%
-        </span>
+      <CardContent className="flex flex-1 flex-col justify-center gap-4 p-4">
+        <WakeSlider
+          value={volume}
+          onChange={changeVolume}
+          min={0}
+          max={100}
+          step={1}
+          bars={20}
+          height={56}
+          restHeight={10}
+          gap={3}
+          fillColor="#f9a8d4"
+          trackColor="#27272a"
+          showValue
+          formatValue={(v: number) => `${v}%`}
+          ariaLabel="Volumen de la botonera"
+        />
         <Button variant="outline" size="sm" onClick={stopAll} aria-label="Parar todos los clips">
           <Square className="fill-current" />
           Parar todo

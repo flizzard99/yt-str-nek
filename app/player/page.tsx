@@ -49,8 +49,10 @@ export default async function PlayerPage({
           streamers={canSwitch ? streamers : []}
         />
 
-        <div className="mx-auto max-w-3xl px-4 pb-10">
-          <SoundboardPlayer streamerId={streamer.id} />
+        <div className="mx-auto flex max-w-3xl justify-end px-4 pb-10">
+          <div className="w-full max-w-xs">
+            <SoundboardPlayer streamerId={streamer.id} />
+          </div>
         </div>
       </>
     )

@@ -100,11 +100,13 @@ describe("botonera del reproductor", () => {
     triggerServer([{ id: 6, soundId: "s2", soundName: "Gong" }], 5)
     render(<SoundboardPlayer streamerId="s-1" />)
 
-    fireEvent.change(screen.getByLabelText("Volumen de la botonera"), { target: { value: 40 } })
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Volumen de la botonera" }), {
+      key: "PageDown",
+    })
 
     await waitFor(() => expect(played).toHaveLength(1), { timeout: 3000 })
-    expect(played[0].volume).toBeCloseTo(0.4)
-    expect(window.localStorage.getItem(VOLUME_KEY)).toBe("40")
+    expect(played[0].volume).toBeCloseTo(0.7)
+    expect(window.localStorage.getItem(VOLUME_KEY)).toBe("70")
   })
 
   it("el volumen guardado se restaura al abrir la página", async () => {
@@ -113,7 +115,10 @@ describe("botonera del reproductor", () => {
     render(<SoundboardPlayer streamerId="s-1" />)
 
     await waitFor(() =>
-      expect(screen.getByLabelText("Volumen de la botonera")).toHaveValue("25")
+      expect(screen.getByRole("slider", { name: "Volumen de la botonera" })).toHaveAttribute(
+        "aria-valuenow",
+        "25"
+      )
     )
   })
 })
