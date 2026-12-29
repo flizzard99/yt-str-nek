@@ -17,7 +17,9 @@ const STREAMER = { id: "s1", username: "directo" }
 function song(n: number, extra: Partial<PlayerSong> = {}): PlayerSong {
   return {
     queueItemId: `q${n}`,
+    provider: "youtube",
     youtubeId: `v${n}`,
+    soundcloudUrl: null,
     title: `Canción ${n}`,
     channel: "Canal",
     thumbnail: "",
@@ -57,7 +59,11 @@ function playerServer(initial: PlayerSong[]) {
         return { status: 409, body: { error: "Esa canción ya no está en la cola" } }
       }
       state.queue.shift()
-      return { body: { ok: true } }
+      const upNext = Math.max(0, state.queue.length - 1)
+      const [first] = state.queue
+      return {
+        body: { ok: true, current: first ? { ...first, upNext } : null, upNext },
+      }
     }
 
     if (call.path === "/api/player/volume") return { body: { ok: true } }
@@ -175,7 +181,7 @@ describe("reproducción automática", () => {
     expect(FakePlayer.instances).toHaveLength(0)
 
     state.queue.push(song(1))
-    await tick(2500)
+    await tick(1000)
 
     const player = thePlayer()
     act(() => player.ready())
@@ -194,7 +200,7 @@ describe("reproducción automática", () => {
     expect(screen.getByText("No hay música en la cola")).toBeInTheDocument()
 
     state.queue.push(song(2))
-    await tick(2500)
+    await tick(1000)
 
     expect(FakePlayer.instances).toHaveLength(1)
     expect(player.loadVideoById).toHaveBeenCalledWith("v2", 0)
@@ -241,7 +247,7 @@ describe("reproducción automática", () => {
     expect(state.queue).toHaveLength(2)
 
     state.failNext = false
-    await tick(5000)
+    await tick(3000)
 
     expect(api.to("POST", "/api/player/next")).toHaveLength(2)
     expect(thePlayer().loadVideoById).toHaveBeenCalledWith("v2", 0)
@@ -268,7 +274,7 @@ describe("reproducción automática", () => {
     await startPlaying()
 
     state.queue.shift()
-    await tick(5000)
+    await tick(3000)
 
     expect(thePlayer().loadVideoById).toHaveBeenCalledWith("v2", 0)
     expect(screen.getByText("Canción 2")).toBeInTheDocument()
@@ -533,7 +539,7 @@ describe("información y navegación", () => {
     expect(screen.getByText("2 canciones más en la cola")).toBeInTheDocument()
 
     state.queue.pop()
-    await tick(5000)
+    await tick(3000)
     expect(screen.getByText("1 canción más en la cola")).toBeInTheDocument()
   })
 

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma"
+import { getSoundcloudDetails, normalizeSoundcloudUrl } from "@/lib/soundcloud"
 import { getVideoDetails } from "@/lib/youtube"
 
 /**
@@ -15,6 +16,7 @@ export async function upsertSong(youtubeId: string) {
   return prisma.song.upsert({
     where: { youtubeId },
     create: {
+      provider: "youtube",
       youtubeId: details.youtubeId,
       title: details.title,
       channel: details.channel,
@@ -26,6 +28,38 @@ export async function upsertSong(youtubeId: string) {
       channel: details.channel,
       thumbnail: details.thumbnail,
       durationSec: details.durationSec,
+    },
+  })
+}
+
+/**
+ * Devuelve la canción almacenada para una pista de SoundCloud, por su URL
+ * canónica. Si no existe todavía, la consulta por oEmbed y la guarda.
+ */
+export async function upsertSoundcloudSong(input: string) {
+  const soundcloudUrl = normalizeSoundcloudUrl(input)
+  if (!soundcloudUrl) return null
+
+  const existing = await prisma.song.findUnique({ where: { soundcloudUrl } })
+  if (existing) return existing
+
+  const details = await getSoundcloudDetails(soundcloudUrl)
+  if (!details) return null
+
+  return prisma.song.upsert({
+    where: { soundcloudUrl: details.soundcloudUrl },
+    create: {
+      provider: "soundcloud",
+      soundcloudUrl: details.soundcloudUrl,
+      title: details.title,
+      channel: details.channel,
+      thumbnail: details.thumbnail,
+      durationSec: details.durationSec,
+    },
+    update: {
+      title: details.title,
+      channel: details.channel,
+      thumbnail: details.thumbnail,
     },
   })
 }
@@ -95,3 +129,50 @@ export async function markAsPlayed(
 
 /** Máximo de canciones en la cola de cada streamer. */
 export const MAX_QUEUE = 20
+
+export interface PlayerSong {
+  queueItemId: string
+  provider: "youtube" | "soundcloud"
+  /** Solo en canciones de YouTube. */
+  youtubeId: string | null
+  /** Solo en canciones de SoundCloud. */
+  soundcloudUrl: string | null
+  title: string
+  channel: string
+  thumbnail: string
+  durationSec: number | null
+  requesterName: string | null
+  upNext: number
+}
+
+/** Primera canción de la cola de un streamer y cuántas van detrás. */
+export async function currentPlayerSong(
+  streamerId: string
+): Promise<{ current: PlayerSong | null; upNext: number }> {
+  const current = await prisma.queueItem.findFirst({
+    where: { streamerId },
+    include: { song: true },
+    orderBy: { position: "asc" },
+  })
+  if (!current) return { current: null, upNext: 0 }
+
+  const upNext = await prisma.queueItem.count({
+    where: { streamerId, position: { gt: current.position } },
+  })
+
+  return {
+    current: {
+      queueItemId: current.id,
+      provider: current.song.provider === "soundcloud" ? "soundcloud" : "youtube",
+      youtubeId: current.song.youtubeId,
+      soundcloudUrl: current.song.soundcloudUrl,
+      title: current.song.title,
+      channel: current.song.channel,
+      thumbnail: current.song.thumbnail,
+      durationSec: current.song.durationSec,
+      requesterName: current.requesterName,
+      upNext,
+    },
+    upNext,
+  }
+}

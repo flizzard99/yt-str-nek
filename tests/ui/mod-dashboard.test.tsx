@@ -19,7 +19,7 @@ function queueItem(id: string, title: string, position: number): QueueItem {
     requesterName: null,
     addedById: "m1",
     songId: `song-${id}`,
-    song: { id: `song-${id}`, youtubeId: `v-${id}`, title, channel: "Canal", thumbnail: "", durationSec: 200 },
+    song: { id: `song-${id}`, provider: "youtube", soundcloudUrl: null, youtubeId: `v-${id}`, title, channel: "Canal", thumbnail: "", durationSec: 200 },
     addedBy: { id: "m1", username: "ana" },
   }
 }
@@ -29,7 +29,7 @@ function historyItem(id: string, title: string): HistoryItem {
     id,
     requesterName: "pepe",
     addedByName: "ana",
-    song: { id: `song-${id}`, youtubeId: `v-${id}`, title, channel: "Canal", thumbnail: "", durationSec: 200 },
+    song: { id: `song-${id}`, provider: "youtube", soundcloudUrl: null, youtubeId: `v-${id}`, title, channel: "Canal", thumbnail: "", durationSec: 200 },
     playedAt: new Date().toISOString(),
   }
 }
@@ -201,7 +201,7 @@ describe("panel de moderadores", () => {
     await screen.findByText("Primera de directo")
 
     await user.type(
-      screen.getByPlaceholderText("https://www.youtube.com/watch?v=..."),
+      screen.getByPlaceholderText(/youtube\.com\/watch/),
       "https://youtu.be/yt2"
     )
     await user.click(screen.getByRole("button", { name: "Cargar video" }))
@@ -220,7 +220,7 @@ describe("panel de moderadores", () => {
     renderDashboard()
     await screen.findByText("Primera de directo")
     await user.type(
-      screen.getByPlaceholderText("https://www.youtube.com/watch?v=..."),
+      screen.getByPlaceholderText(/youtube\.com\/watch/),
       "https://youtu.be/yt2"
     )
     await user.click(screen.getByRole("button", { name: "Cargar video" }))

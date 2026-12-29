@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server"
 import { requireRoles } from "@/lib/authorize"
 import { PLAYER_ROLES } from "@/lib/session"
-import { markAsPlayed } from "@/lib/songs"
+import { currentPlayerSong, markAsPlayed } from "@/lib/songs"
 import { resolveStreamerId } from "@/lib/streamers"
 
 /**
- * Marca la canción actual como reproducida y deja que el siguiente sondeo
- * del reproductor cargue la nueva.
+ * Marca la canción actual como reproducida y devuelve la siguiente, para que
+ * el reproductor la cargue sin esperar a un nuevo sondeo.
  */
 export async function POST(req: Request) {
   const guard = await requireRoles(PLAYER_ROLES)
@@ -34,5 +34,6 @@ export async function POST(req: Request) {
     )
   }
 
-  return NextResponse.json({ ok: true })
+  const next = await currentPlayerSong(target.streamerId)
+  return NextResponse.json({ ok: true, ...next })
 }

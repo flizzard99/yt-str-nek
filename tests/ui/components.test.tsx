@@ -21,7 +21,9 @@ vi.mock("next-themes", () => ({
 
 const song = (id: string, title: string, durationSec: number | null = 200) => ({
   id,
+  provider: "youtube" as const,
   youtubeId: `v-${id}`,
+  soundcloudUrl: null,
   title,
   channel: "Canal",
   thumbnail: "",
@@ -266,7 +268,7 @@ describe("AddByUrlForm", () => {
     render(<AddByUrlForm onResolved={onResolved} disabled={false} />)
 
     await userEvent.type(
-      screen.getByPlaceholderText("https://www.youtube.com/watch?v=..."),
+      screen.getByPlaceholderText(/youtube\.com\/watch/),
       "https://youtu.be/a"
     )
     await userEvent.click(screen.getByRole("button", { name: "Cargar video" }))
@@ -282,7 +284,7 @@ describe("AddByUrlForm", () => {
     render(<AddByUrlForm onResolved={onResolved} disabled={false} />)
 
     await userEvent.type(
-      screen.getByPlaceholderText("https://www.youtube.com/watch?v=..."),
+      screen.getByPlaceholderText(/youtube\.com\/watch/),
       "https://vimeo.com/1"
     )
     await userEvent.click(screen.getByRole("button", { name: "Cargar video" }))

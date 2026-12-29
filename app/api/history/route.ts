@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server"
 import { requireRoles, PANEL_ACCESS_ROLES } from "@/lib/authorize"
 import { prisma } from "@/lib/prisma"
-import { MAX_QUEUE, nextQueuePosition, upsertSong } from "@/lib/songs"
+import {
+  MAX_QUEUE,
+  nextQueuePosition,
+  upsertSong,
+  upsertSoundcloudSong,
+} from "@/lib/songs"
 import { canAccessStreamer, resolveStreamerId } from "@/lib/streamers"
 
 export async function GET(req: Request) {
@@ -60,7 +65,10 @@ export async function POST(req: Request) {
     )
   }
 
-  const song = await upsertSong(historyItem.song.youtubeId)
+  const { youtubeId, soundcloudUrl } = historyItem.song
+  const song = youtubeId
+    ? await upsertSong(youtubeId)
+    : await upsertSoundcloudSong(soundcloudUrl ?? "")
   if (!song) {
     return NextResponse.json({ error: "El video ya no está disponible" }, { status: 404 })
   }

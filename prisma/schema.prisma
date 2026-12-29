@@ -50,7 +50,11 @@ model Avatar {
 
 model Song {
   id           String        @id @default(cuid())
-  youtubeId    String        @unique
+  // Plataforma de origen: "youtube" o "soundcloud". Cada una usa su propio
+  // identificador: youtubeId o soundcloudUrl (la URL canónica de la pista).
+  provider     String        @default("youtube")
+  youtubeId    String?       @unique
+  soundcloudUrl String?      @unique
   title        String
   channel      String
   thumbnail    String

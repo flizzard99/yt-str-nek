@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server"
 import { requireRoles, PANEL_ACCESS_ROLES } from "@/lib/authorize"
 import { prisma } from "@/lib/prisma"
-import { MAX_QUEUE, nextQueuePosition, upsertSong } from "@/lib/songs"
+import {
+  MAX_QUEUE,
+  nextQueuePosition,
+  upsertSong,
+  upsertSoundcloudSong,
+} from "@/lib/songs"
 import { resolveStreamerId } from "@/lib/streamers"
 import { addToQueueSchema } from "@/lib/validators"
 
@@ -39,7 +44,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Datos inválidos" }, { status: 400 })
   }
 
-  const { youtubeId, requesterName } = parsed.data
+  const { youtubeId, soundcloudUrl, requesterName } = parsed.data
 
   const target = await resolveStreamerId(session, parsed.data.streamerId)
   if (target instanceof NextResponse) return target
@@ -53,19 +58,37 @@ export async function POST(req: Request) {
     )
   }
 
-  if (!process.env.YOUTUBE_API_KEY) {
-    return NextResponse.json(
-      { error: "YOUTUBE_API_KEY no está configurada en el servidor" },
-      { status: 503 }
-    )
-  }
+  let song: Awaited<ReturnType<typeof upsertSong>>
+  if (soundcloudUrl) {
+    try {
+      song = await upsertSoundcloudSong(soundcloudUrl)
+    } catch {
+      return NextResponse.json(
+        { error: "No se pudo consultar SoundCloud. Intenta de nuevo." },
+        { status: 502 }
+      )
+    }
+    if (!song) {
+      return NextResponse.json(
+        { error: "No se encontró la pista en SoundCloud. Revisa el enlace." },
+        { status: 404 }
+      )
+    }
+  } else {
+    if (!process.env.YOUTUBE_API_KEY) {
+      return NextResponse.json(
+        { error: "YOUTUBE_API_KEY no está configurada en el servidor" },
+        { status: 503 }
+      )
+    }
 
-  const song = await upsertSong(youtubeId)
-  if (!song) {
-    return NextResponse.json(
-      { error: "No se encontró el video en YouTube" },
-      { status: 404 }
-    )
+    song = await upsertSong(youtubeId!)
+    if (!song) {
+      return NextResponse.json(
+        { error: "No se encontró el video en YouTube" },
+        { status: 404 }
+      )
+    }
   }
 
   const item = await prisma.queueItem.create({
