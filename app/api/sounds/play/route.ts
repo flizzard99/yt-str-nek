@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { PANEL_ROLES, requireRoles } from "@/lib/authorize"
+import { PANEL_ACCESS_ROLES, requireRoles } from "@/lib/authorize"
 import { prisma } from "@/lib/prisma"
 import { createSoundTrigger } from "@/lib/sound-triggers"
 import { resolveStreamerId } from "@/lib/streamers"
@@ -9,7 +9,9 @@ import { resolveStreamerId } from "@/lib/streamers"
  * Sin `soundId` (null) significa "parar todo".
  */
 export async function POST(req: Request) {
-  const guard = await requireRoles(PANEL_ROLES)
+  // Admin, mod y streamer pueden pulsar pads; resolveStreamerId limita al
+  // streamer a su propia cola, aunque pida otro id.
+  const guard = await requireRoles(PANEL_ACCESS_ROLES)
   if (guard instanceof NextResponse) return guard
   const { session } = guard
 

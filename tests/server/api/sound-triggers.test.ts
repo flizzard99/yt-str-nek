@@ -51,14 +51,28 @@ describe("POST /api/sounds/play", () => {
     expect(await prisma.soundTrigger.findFirst({ where: { soundId: null } })).not.toBeNull()
   })
 
-  it("un streamer no puede disparar la botonera", async () => {
-    const streamer = await createUser("streamer")
+  it("un streamer dispara un clip en su propio reproductor, aunque pida otro", async () => {
+    const mine = await createUser("streamer")
+    const other = await createUser("streamer")
     const sound = await createSound()
+    await signInAs(toSession(mine))
+
+    const res = await play(playRequest({ streamerId: other.id, soundId: sound.id }))
+
+    expect(res.status).toBe(201)
+    const stored = await prisma.soundTrigger.findMany()
+    expect(stored).toHaveLength(1)
+    expect(stored[0]).toMatchObject({ streamerId: mine.id, soundId: sound.id })
+  })
+
+  it("un streamer puede parar todos los clips de su reproductor", async () => {
+    const streamer = await createUser("streamer")
     await signInAs(toSession(streamer))
 
-    const res = await play(playRequest({ streamerId: streamer.id, soundId: sound.id }))
-    expect(res.status).toBe(403)
-    expect(await prisma.soundTrigger.count()).toBe(0)
+    const res = await play(playRequest({ streamerId: streamer.id, soundId: null }))
+
+    expect(res.status).toBe(201)
+    expect(await prisma.soundTrigger.findFirst({ where: { soundId: null } })).not.toBeNull()
   })
 
   it("responde 400 si falta el clip o no es texto, y 404 si el clip o el streamer no existen", async () => {

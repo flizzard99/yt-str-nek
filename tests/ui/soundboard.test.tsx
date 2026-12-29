@@ -259,13 +259,27 @@ describe("botonera: subir MP3", () => {
     expect(tile.closest("li")?.parentElement?.children).toHaveLength(16)
   })
 
-  it("un streamer escucha pero no ve el botón de subida", async () => {
-    boardServer([sound("s1", "Aplausos")])
+  it("un streamer puede pulsar los pads y parar todo, pero no subir ni borrar", async () => {
+    const api = boardServer([sound("s1", "Aplausos", "streamer-1")])
     render(<Soundboard streamerId="s-1" canUpload={false} userId="streamer-1" isAdmin={false} />)
     await screen.findByRole("button", { name: "Aplausos" })
 
     expect(screen.queryByText("Subir MP3")).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Subir MP3 a la botonera" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Borrar Aplausos" })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Aplausos" }))
+    fireEvent.click(screen.getByRole("button", { name: "Parar todos los clips" }))
+
+    await waitFor(() => expect(api.to("POST", "/api/sounds/play")).toHaveLength(2))
+    expect(api.to("POST", "/api/sounds/play")[0].body).toEqual({
+      streamerId: "s-1",
+      soundId: "s1",
+    })
+    expect(api.to("POST", "/api/sounds/play")[1].body).toEqual({
+      streamerId: "s-1",
+      soundId: null,
+    })
   })
 })
 

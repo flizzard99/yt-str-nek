@@ -39,7 +39,8 @@ const MIN_PADS = 16
 const FLASH_MS = 350
 
 /**
- * Botonera de pads para el panel de moderación. Cada pulsación se envía al
+ * Botonera de pads del panel. Admin, mod y streamer pueden pulsarlos; subir y
+ * borrar clips sigue restringido a admin y mod. Cada pulsación se envía al
  * reproductor del streamer, que es el que hace sonar el clip.
  */
 export function Soundboard({
@@ -332,7 +333,7 @@ export function Soundboard({
         ) : (
           <ul className="grid grid-cols-4 gap-3">
             {visible.map((sound) => {
-              const canDelete = isAdmin || sound.uploadedById === userId
+              const canDelete = canUpload && (isAdmin || sound.uploadedById === userId)
               const lit = flashId === sound.id
               return (
                 <li key={sound.id} className="group relative">
