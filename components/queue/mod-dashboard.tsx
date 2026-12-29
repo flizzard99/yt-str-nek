@@ -14,7 +14,7 @@ import { StreamerSelect } from "@/components/streamers/streamer-select"
 import { NAV_TRANSITION, ViewTransition } from "@/components/ui/view-transition"
 import { useQueue } from "@/hooks/use-queue"
 import { useQueueSync } from "@/hooks/use-queue-sync"
-import { MAX_QUEUE, type Streamer, type YoutubeResult } from "@/types"
+import { MAX_QUEUE, type Streamer, type TrackResult } from "@/types"
 
 /** Recuerda el último streamer que gestionó este navegador. */
 const LAST_STREAMER_KEY = "ytstrnek.lastStreamer"
@@ -64,7 +64,7 @@ function ModDashboardContent({
     refresh,
   } = useQueue(streamerId)
 
-  const [preloaded, setPreloaded] = useState<YoutubeResult | null>(null)
+  const [preloaded, setPreloaded] = useState<TrackResult | null>(null)
   const [advancing, setAdvancing] = useState(false)
   const [clearingHistory, setClearingHistory] = useState(false)
 

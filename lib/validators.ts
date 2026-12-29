@@ -1,10 +1,15 @@
 import { z } from "zod"
 
-export const addToQueueSchema = z.object({
-  streamerId: z.string().optional(),
-  youtubeId: z.string().min(1),
-  requesterName: z.string().max(50).optional().or(z.literal("")),
-})
+export const addToQueueSchema = z
+  .object({
+    streamerId: z.string().optional(),
+    youtubeId: z.string().min(1).optional(),
+    soundcloudUrl: z.string().trim().min(1).optional(),
+    requesterName: z.string().max(50).optional().or(z.literal("")),
+  })
+  .refine((data) => Boolean(data.youtubeId) !== Boolean(data.soundcloudUrl), {
+    message: "Indica un vídeo de YouTube o una pista de SoundCloud, no ambos",
+  })
 
 export const reorderQueueSchema = z.object({
   streamerId: z.string().optional(),

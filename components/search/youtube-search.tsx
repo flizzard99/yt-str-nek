@@ -7,15 +7,15 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { formatDuration } from "@/lib/format"
-import type { YoutubeResult } from "@/types"
+import { trackKey, type TrackResult, type YoutubeResult } from "@/types"
 
 function ResultRow({
   result,
   onAdd,
   disabled,
 }: {
-  result: YoutubeResult
-  onAdd: (r: YoutubeResult, requester: string) => Promise<void>
+  result: TrackResult
+  onAdd: (r: TrackResult, requester: string) => Promise<void>
   disabled: boolean
 }) {
   const [requester, setRequester] = useState("")
@@ -77,9 +77,9 @@ export function YoutubeSearch({
   preloaded,
   clearPreloaded,
 }: {
-  onAdd: (r: YoutubeResult, requester: string) => Promise<void>
+  onAdd: (r: TrackResult, requester: string) => Promise<void>
   disabled: boolean
-  preloaded: YoutubeResult | null
+  preloaded: TrackResult | null
   clearPreloaded: () => void
 }) {
   const [query, setQuery] = useState("")
@@ -189,7 +189,7 @@ export function YoutubeSearch({
         {!preloaded && !loading && results.length > 0 && (
           <ul className="flex max-h-[28rem] flex-col gap-2 overflow-y-auto pr-1 min-w-0">
             {results.map((r) => (
-              <ResultRow key={r.youtubeId} result={r} onAdd={onAdd} disabled={disabled} />
+              <ResultRow key={trackKey(r)} result={r} onAdd={onAdd} disabled={disabled} />
             ))}
           </ul>
         )}

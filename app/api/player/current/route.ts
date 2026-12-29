@@ -2,18 +2,10 @@ import { NextResponse } from "next/server"
 import { requireRoles } from "@/lib/authorize"
 import { PLAYER_ROLES } from "@/lib/session"
 import { prisma } from "@/lib/prisma"
+import { currentPlayerSong, type PlayerSong } from "@/lib/songs"
 import { resolveStreamerId } from "@/lib/streamers"
 
-export interface PlayerSong {
-  queueItemId: string
-  youtubeId: string
-  title: string
-  channel: string
-  thumbnail: string
-  durationSec: number | null
-  requesterName: string | null
-  upNext: number
-}
+export type { PlayerSong }
 
 /**
  * Estado del reproductor de un streamer: la canción actual y cuántas van
@@ -31,13 +23,7 @@ export async function GET(req: Request) {
   if (target instanceof NextResponse) return target
   const { streamerId } = target
 
-  // Solo se trae la primera: el resto se cuenta aparte para no enviar más
-  // datos de la cola de los necesarios.
-  const current = await prisma.queueItem.findFirst({
-    where: { streamerId },
-    include: { song: true },
-    orderBy: { position: "asc" },
-  })
+  const { current, upNext } = await currentPlayerSong(streamerId)
 
   // El volumen guardado viaja en la misma respuesta para no añadir una
   // segunda llamada al abrir la página. Es de quien escucha, no del streamer
@@ -57,24 +43,5 @@ export async function GET(req: Request) {
     console.error("No se pudo leer el volumen guardado:", error)
   }
 
-  if (!current) {
-    return NextResponse.json({ current: null, upNext: 0, savedVolume })
-  }
-
-  const upNext = await prisma.queueItem.count({
-    where: { streamerId, position: { gt: current.position } },
-  })
-
-  const payload: PlayerSong = {
-    queueItemId: current.id,
-    youtubeId: current.song.youtubeId,
-    title: current.song.title,
-    channel: current.song.channel,
-    thumbnail: current.song.thumbnail,
-    durationSec: current.song.durationSec,
-    requesterName: current.requesterName,
-    upNext,
-  }
-
-  return NextResponse.json({ current: payload, upNext, savedVolume })
+  return NextResponse.json({ current, upNext, savedVolume })
 }

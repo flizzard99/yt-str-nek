@@ -21,6 +21,12 @@ import { formatDuration } from "@/lib/format"
 import type { PlayerSong } from "@/app/api/player/current/route"
 import type { Streamer } from "@/types"
 import type { YTNamespace, YTPlayer } from "@/types/youtube-iframe"
+import {
+  loadSoundcloudApi,
+  soundcloudPlayerSrc,
+  type SoundcloudProgress,
+  type SoundcloudWidget,
+} from "@/lib/soundcloud-widget"
 
 declare global {
   interface Window {
@@ -90,8 +96,12 @@ const START_TIMEOUT_MS = 4000
 /** Si está descargando se espera más: una red lenta no es un bloqueo. */
 const BUFFERING_TIMEOUT_MS = 20000
 /** Cada cuánto se consulta la cola mientras suena algo, y mientras está vacía. */
-const POLL_PLAYING_MS = 5000
-const POLL_EMPTY_MS = 2500
+const POLL_PLAYING_MS = 3000
+const POLL_EMPTY_MS = 1000
+/** Tiempo que SoundCloud tiene para empezar antes de dar el autoplay por bloqueado. */
+const SC_START_TIMEOUT_MS = 8000
+/** Tiempo tras cargar una canción en el que un aviso de fin se toma por el de la anterior. */
+const END_GUARD_MS = 1000
 
 interface PlayerProps {
   /** Dueño de la cola que suena. */
@@ -138,6 +148,15 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
   const holderRef = useRef<HTMLDivElement | null>(null)
   const playerRef = useRef<YTPlayer | null>(null)
   const ytRef = useRef<YTNamespace | null>(null)
+  // Motor de SoundCloud: un iframe con la Widget API, creado una sola vez como
+  // el de YouTube. `activeRef` dice cuál de los dos tiene la canción actual.
+  const scHolderRef = useRef<HTMLDivElement | null>(null)
+  const scWidgetRef = useRef<SoundcloudWidget | null>(null)
+  const scCreatingRef = useRef(false)
+  const scReadyRef = useRef(false)
+  const scUrlRef = useRef<string | null>(null)
+  const scTimerRef = useRef<number | null>(null)
+  const activeRef = useRef<"youtube" | "soundcloud" | null>(null)
   // El reproductor se crea una sola vez y se reutiliza para todas las
   // canciones: estos dos indican en qué punto de esa creación está.
   const creatingRef = useRef(false)
@@ -240,7 +259,17 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
         // otro reproductor abierto o la quitó un mod. En los dos casos toca
         // cargar lo que haya ahora. Con cualquier otro error no se toca nada:
         // el sondeo lo vuelve a intentar mientras el vídeo siga terminado.
-        if (res.ok || res.status === 409) await loadCurrent()
+        // Con éxito, la respuesta trae ya la canción siguiente: no hace falta
+        // otra consulta antes de empezar a sonar.
+        if (res.ok) {
+          const data = (await res.json().catch(() => null)) as {
+            current?: PlayerSong | null
+          } | null
+          if (data) setCurrent(data.current ?? null)
+          else await loadCurrent()
+        } else if (res.status === 409) {
+          await loadCurrent()
+        }
       } catch {
         toast.error("No se pudo avanzar la cola")
       } finally {
@@ -320,9 +349,39 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
     player.playVideo()
   }, [applyVolume])
 
+  const clearScTimer = useCallback(() => {
+    if (scTimerRef.current !== null) {
+      window.clearTimeout(scTimerRef.current)
+      scTimerRef.current = null
+    }
+  }, [])
+
+  /** Detiene SoundCloud, si es el que tiene la canción actual. */
+  const pauseSoundcloud = useCallback(() => {
+    clearScTimer()
+    scWidgetRef.current?.pause()
+  }, [clearScTimer])
+
+  /** Si SoundCloud no ha empezado a sonar a tiempo, el navegador bloqueó el autoplay. */
+  const startScTimer = useCallback(
+    (queueItemId: string) => {
+      clearScTimer()
+      scTimerRef.current = window.setTimeout(() => {
+        scTimerRef.current = null
+        if (loadedIdRef.current !== queueItemId || userPausedRef.current) return
+        setIsPlaying(false)
+        setNeedsGesture(true)
+      }, SC_START_TIMEOUT_MS)
+    },
+    [clearScTimer]
+  )
+
   /** Pone a sonar una canción en el reproductor ya creado. */
   const loadIntoPlayer = useCallback(
     (player: YTPlayer, song: PlayerSong, alreadyCued: boolean) => {
+      if (!song.youtubeId) return
+      pauseSoundcloud()
+      activeRef.current = "youtube"
       loadedIdRef.current = song.queueItemId
       loadedAtRef.current = Date.now()
       userPausedRef.current = false
@@ -337,7 +396,7 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
       }
       startWatchdog(song.queueItemId)
     },
-    [applyVolume, startWatchdog]
+    [applyVolume, pauseSoundcloud, startWatchdog]
   )
 
   // Los eventos del reproductor viven tanto como él, así que llaman siempre a
@@ -347,9 +406,114 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
     handlersRef.current = { advance, loadIntoPlayer, clearWatchdog, resume }
   }, [advance, loadIntoPlayer, clearWatchdog, resume])
 
+  /** Pone a sonar una pista de SoundCloud, creando su reproductor si hace falta. */
+  const loadSoundcloud = useCallback(
+    async (song: PlayerSong) => {
+      const url = song.soundcloudUrl
+      if (!url) return
+      activeRef.current = "soundcloud"
+      loadedIdRef.current = song.queueItemId
+      loadedAtRef.current = Date.now()
+      userPausedRef.current = false
+
+      const widget = scWidgetRef.current
+      if (widget) {
+        scUrlRef.current = url
+        scReadyRef.current = false
+        widget.load(url, { auto_play: true })
+        startScTimer(song.queueItemId)
+        return
+      }
+
+      if (scCreatingRef.current) return
+      scCreatingRef.current = true
+
+      let SC: Awaited<ReturnType<typeof loadSoundcloudApi>>
+      try {
+        SC = await loadSoundcloudApi()
+      } catch {
+        scCreatingRef.current = false
+        toast.error("No se pudo cargar el reproductor de SoundCloud")
+        void handlersRef.current.advance(song.queueItemId)
+        return
+      }
+
+      const holder = scHolderRef.current
+      if (!holder) {
+        scCreatingRef.current = false
+        return
+      }
+
+      const iframe = document.createElement("iframe")
+      iframe.allow = "autoplay"
+      iframe.title = "Reproductor de SoundCloud"
+      iframe.src = soundcloudPlayerSrc(url)
+      holder.innerHTML = ""
+      holder.appendChild(iframe)
+
+      const created = SC.Widget(iframe)
+      scWidgetRef.current = created
+      scUrlRef.current = url
+      scCreatingRef.current = false
+
+      created.bind(SC.Widget.Events.READY, () => {
+        scReadyRef.current = true
+        created.setVolume(volumeRef.current)
+        // Si mientras cargaba la cola pidió otra pista, se carga esa ahora
+        const wanted = wantedRef.current?.soundcloudUrl
+        if (wanted && wanted !== scUrlRef.current) {
+          scUrlRef.current = wanted
+          scReadyRef.current = false
+          created.load(wanted, { auto_play: true })
+          return
+        }
+        created.getDuration((ms) => setPosition((p) => ({ ...p, total: ms / 1000 })))
+      })
+      created.bind(SC.Widget.Events.PLAY, () => {
+        clearScTimer()
+        created.getDuration((ms) => setPosition((p) => ({ ...p, total: ms / 1000 })))
+        activatedRef.current = true
+        setActivated(true)
+        setIsPlaying(true)
+        setNeedsGesture(false)
+      })
+      created.bind(SC.Widget.Events.PAUSE, () => {
+        setIsPlaying(false)
+      })
+      created.bind(SC.Widget.Events.PLAY_PROGRESS, (data) => {
+        if (scrubbingRef.current || loadedIdRef.current === null) return
+        const progress = data as SoundcloudProgress
+        setPosition((p) => ({
+          ...p,
+          current: progress.currentPosition / 1000,
+          buffered: progress.loadProgress,
+        }))
+      })
+      created.bind(SC.Widget.Events.FINISH, () => {
+        // Igual que en YouTube: un aviso de fin pegado a la carga es el de la anterior
+        if (Date.now() - loadedAtRef.current < END_GUARD_MS) return
+        clearScTimer()
+        setIsPlaying(false)
+        void handlersRef.current.advance()
+      })
+      created.bind(SC.Widget.Events.ERROR, () => {
+        clearScTimer()
+        setIsPlaying(false)
+        const failed = wantedRef.current
+        if (failed && failed.queueItemId === loadedIdRef.current) {
+          toast.error(`"${failed.title}" no se puede reproducir. Se pasa a la siguiente.`)
+        }
+        void handlersRef.current.advance()
+      })
+
+      startScTimer(song.queueItemId)
+    },
+    [clearScTimer, startScTimer]
+  )
+
   /** Crea el reproductor. Solo ocurre una vez: luego se le cambian los vídeos. */
   const createPlayer = useCallback(async (first: PlayerSong) => {
-    if (creatingRef.current) return
+    if (creatingRef.current || !first.youtubeId) return
     creatingRef.current = true
 
     let YT: YTNamespace
@@ -437,7 +601,7 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
           if (event.data === YT.PlayerState.ENDED) {
             // YouTube a veces repite el aviso de fin: si llega pegado a la
             // carga de la canción nueva, es el de la anterior y se ignora.
-            if (Date.now() - loadedAtRef.current < 1500) return
+            if (Date.now() - loadedAtRef.current < END_GUARD_MS) return
             setIsPlaying(false)
             void handlersRef.current.advance()
           }
@@ -470,8 +634,20 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
       playerRef.current = null
       creatingRef.current = false
       readyRef.current = false
+      if (scTimerRef.current !== null) window.clearTimeout(scTimerRef.current)
+      scTimerRef.current = null
+      scWidgetRef.current?.pause()
+      scWidgetRef.current = null
+      scCreatingRef.current = false
+      scReadyRef.current = false
       loadedIdRef.current = null
     }
+  }, [])
+
+  // La API de YouTube se descarga al abrir la página, no cuando llega la
+  // primera canción. Si falla, createPlayer lo vuelve a intentar.
+  useEffect(() => {
+    loadYouTubeApi().catch(() => {})
   }, [])
 
   // Primera carga
@@ -492,6 +668,7 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
       if (loadedIdRef.current !== null) {
         loadedIdRef.current = null
         clearWatchdog()
+        pauseSoundcloud()
         if (readyRef.current) playerRef.current?.stopVideo()
         setIsPlaying(false)
         setNeedsGesture(false)
@@ -502,6 +679,24 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
 
     if (loadedIdRef.current === current.queueItemId) return
 
+    if (current.provider === "soundcloud" && current.soundcloudUrl) {
+      clearWatchdog()
+      if (readyRef.current) playerRef.current?.stopVideo()
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIsPlaying(false)
+      setNeedsGesture(false)
+      setPosition({ current: 0, total: current.durationSec ?? 0, buffered: 0 })
+      void loadSoundcloud(current)
+      return
+    }
+
+    if (!current.youtubeId) {
+      toast.error(`"${current.title}" no se puede reproducir. Se pasa a la siguiente.`)
+      void advance(current.queueItemId)
+      return
+    }
+
+    pauseSoundcloud()
     setIsPlaying(false)
     setNeedsGesture(false)
     setPosition({ current: 0, total: current.durationSec ?? 0, buffered: 0 })
@@ -514,7 +709,15 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
       // lo que haya en wantedRef.
       void createPlayer(current)
     }
-  }, [current, clearWatchdog, createPlayer, loadIntoPlayer])
+  }, [
+    current,
+    advance,
+    clearWatchdog,
+    createPlayer,
+    loadIntoPlayer,
+    loadSoundcloud,
+    pauseSoundcloud,
+  ])
 
   // Mantiene la cola al día. Sondea siempre, también con la pestaña oculta: si
   // no, una pestaña minimizada dejaría de reproducir y la cola no avanzaría.
@@ -533,7 +736,7 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
           YT &&
           readyRef.current &&
           loadedIdRef.current !== null &&
-          Date.now() - loadedAtRef.current >= 1500 &&
+          Date.now() - loadedAtRef.current >= END_GUARD_MS &&
           player.getPlayerState() === YT.PlayerState.ENDED
         ) {
           void advance()
@@ -589,7 +792,7 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
     const id = setInterval(() => {
       const player = playerRef.current
       if (!player || !readyRef.current || scrubbingRef.current) return
-      if (loadedIdRef.current === null) return
+      if (loadedIdRef.current === null || activeRef.current !== "youtube") return
       const total = player.getDuration()
       if (!Number.isFinite(total) || total <= 0) return
       setPosition({
@@ -604,6 +807,20 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
 
   /** Arranca la reproducción desde un clic, que es lo que el navegador exige. */
   function play() {
+    if (activeRef.current === "soundcloud") {
+      const widget = scWidgetRef.current
+      if (!widget || !scReadyRef.current) return
+      userPausedRef.current = false
+      widget.setVolume(volumeRef.current)
+      widget.play()
+      activatedRef.current = true
+      setActivated(true)
+      setIsPlaying(true)
+      setNeedsGesture(false)
+      if (loadedIdRef.current) startScTimer(loadedIdRef.current)
+      return
+    }
+
     const player = playerRef.current
     if (!player || !readyRef.current) return
     userPausedRef.current = false
@@ -617,6 +834,17 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
   }
 
   function togglePlay() {
+    if (activeRef.current === "soundcloud") {
+      if (isPlaying) {
+        userPausedRef.current = true
+        pauseSoundcloud()
+        setIsPlaying(false)
+      } else {
+        play()
+      }
+      return
+    }
+
     const player = playerRef.current
     if (!player || !readyRef.current) return
     if (isPlaying) {
@@ -651,12 +879,27 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
     volumeRef.current = value
     saveVolume(value)
 
+    if (activeRef.current === "soundcloud") {
+      scWidgetRef.current?.setVolume(value)
+      return
+    }
+
     const player = playerRef.current
     if (!player || !readyRef.current) return
     applyVolume(player)
   }
 
   function seekTo(seconds: number) {
+    if (activeRef.current === "soundcloud") {
+      const widget = scWidgetRef.current
+      if (!widget || !scReadyRef.current) return
+      const max = position.total > 0 ? position.total : seconds
+      const clamped = Math.max(0, Math.min(max, seconds))
+      widget.seekTo(clamped * 1000)
+      setPosition((p) => ({ ...p, current: clamped }))
+      return
+    }
+
     const player = playerRef.current
     if (!player || !readyRef.current) return
     const total = player.getDuration()
@@ -685,7 +928,7 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
     : 0
   const previewPercent = preview.visible ? preview.at * 100 : 0
   const isMuted = volume === 0
-  const videoVisible = showVideo && current !== null
+  const videoVisible = showVideo && current?.provider === "youtube"
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-3xl flex-col justify-center gap-3 p-4">
@@ -750,21 +993,26 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
 
             <div className="min-w-0 flex-1">
               <p className="truncate text-base font-semibold">{current.title}</p>
-              <p className="truncate text-sm text-muted-foreground">{current.channel}</p>
+              <p className="truncate text-sm text-muted-foreground">
+                {current.channel}
+                {current.provider === "soundcloud" && " · SoundCloud"}
+              </p>
             </div>
 
-            <Button
-              variant="ghost"
-              size="sm"
-              className="shrink-0"
-              onClick={() => setShowVideo((v) => !v)}
-              aria-pressed={showVideo}
-            >
-              {showVideo ? <Headphones /> : <MonitorPlay />}
-              <span className="hidden sm:inline">
-                {showVideo ? "Solo audio" : "Ver video"}
-              </span>
-            </Button>
+            {current.provider === "youtube" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="shrink-0"
+                onClick={() => setShowVideo((v) => !v)}
+                aria-pressed={showVideo}
+              >
+                {showVideo ? <Headphones /> : <MonitorPlay />}
+                <span className="hidden sm:inline">
+                  {showVideo ? "Solo audio" : "Ver video"}
+                </span>
+              </Button>
+            )}
           </div>
         )}
 
@@ -780,6 +1028,12 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
               ? "aspect-video w-full bg-black"
               : "pointer-events-none fixed bottom-0 left-0 h-px w-px overflow-hidden opacity-0"
           }
+        />
+        {/* Reproductor de SoundCloud: oculto, solo da el sonido. */}
+        <div
+          ref={scHolderRef}
+          aria-hidden
+          className="pointer-events-none fixed bottom-0 left-0 h-px w-px overflow-hidden opacity-0"
         />
 
         {current && (

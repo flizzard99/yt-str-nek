@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { requireRoles, PANEL_ACCESS_ROLES } from "@/lib/authorize"
+import { getSoundcloudDetails, normalizeSoundcloudUrl } from "@/lib/soundcloud"
 import { extractYoutubeId, getVideoDetails, youtubeApiKeys } from "@/lib/youtube"
 
 const bodySchema = z.object({ url: z.string().trim().min(1) })
 
-/** Resuelve un enlace de YouTube a los datos del vídeo, sin guardarlo en la cola. */
+/**
+ * Resuelve un enlace de YouTube o de una pista de SoundCloud a los datos de la
+ * pista, sin guardarla en la cola.
+ */
 export async function POST(req: Request) {
   const guard = await requireRoles(PANEL_ACCESS_ROLES)
   if (guard instanceof NextResponse) return guard
@@ -14,11 +18,30 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Pega el enlace del video" }, { status: 400 })
   }
+  const { url } = parsed.data
 
-  const id = extractYoutubeId(parsed.data.url)
+  if (normalizeSoundcloudUrl(url)) {
+    try {
+      const track = await getSoundcloudDetails(url)
+      if (!track) {
+        return NextResponse.json(
+          { error: "No se encontró la pista en SoundCloud. Revisa el enlace." },
+          { status: 404 }
+        )
+      }
+      return NextResponse.json({ video: { provider: "soundcloud", ...track } })
+    } catch {
+      return NextResponse.json(
+        { error: "No se pudo consultar SoundCloud. Intenta de nuevo." },
+        { status: 502 }
+      )
+    }
+  }
+
+  const id = extractYoutubeId(url)
   if (!id) {
     return NextResponse.json(
-      { error: "Ese enlace no es un video de YouTube válido" },
+      { error: "Ese enlace no es de YouTube ni una pista de SoundCloud válida" },
       { status: 400 }
     )
   }

@@ -6,13 +6,13 @@ import { Link2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import type { YoutubeResult } from "@/types"
+import type { TrackResult } from "@/types"
 
 export function AddByUrlForm({
   onResolved,
   disabled,
 }: {
-  onResolved: (video: YoutubeResult) => void
+  onResolved: (video: TrackResult) => void
   disabled: boolean
 }) {
   const [url, setUrl] = useState("")
@@ -55,7 +55,7 @@ export function AddByUrlForm({
           <Input
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://www.youtube.com/watch?v=..."
+            placeholder="https://www.youtube.com/watch?v=... o https://soundcloud.com/..."
             type="url"
             required
           />

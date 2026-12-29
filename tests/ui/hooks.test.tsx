@@ -13,7 +13,7 @@ function item(id: string): QueueItem {
     requesterName: null,
     addedById: null,
     songId: id,
-    song: { id, youtubeId: `v-${id}`, title: `Canción ${id}`, channel: "Canal", thumbnail: "", durationSec: 200 },
+    song: { id, provider: "youtube", soundcloudUrl: null, youtubeId: `v-${id}`, title: `Canción ${id}`, channel: "Canal", thumbnail: "", durationSec: 200 },
     addedBy: null,
   }
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
-import type { HistoryItem, QueueItem, YoutubeResult } from "@/types"
+import { trackRequestBody, type HistoryItem, type QueueItem, type TrackResult } from "@/types"
 import { MAX_QUEUE } from "@/types"
 
 interface QueueState {
@@ -64,7 +64,7 @@ export function useQueue(streamerId: string | null) {
   }, [loadAll])
 
   const addSong = useCallback(
-    async (result: YoutubeResult, requester: string) => {
+    async (result: TrackResult, requester: string) => {
       if (!streamerId) return
       if (queue.length >= MAX_QUEUE) {
         toast.error(`La cola está llena (máx. ${MAX_QUEUE})`)
@@ -76,7 +76,7 @@ export function useQueue(streamerId: string | null) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           streamerId,
-          youtubeId: result.youtubeId,
+          ...trackRequestBody(result),
           requesterName: requester.trim() || undefined,
         }),
       })
