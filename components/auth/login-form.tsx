@@ -1,22 +1,21 @@
 "use client";
 
-import { useState, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, EyeOff, Flower2, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Wordmark } from "@/components/layout/wordmark";
 
-function LoginFormInner() {
+export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -32,14 +31,16 @@ function LoginFormInner() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username, password, ...(callbackUrl ? { callbackUrl } : {}) }),
       });
 
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Error al iniciar sesión");
       } else {
-        router.push(searchParams.get("callbackUrl") || "/mod");
+        // El servidor decide a dónde va: a la página de la que venía, si su
+        // rol puede abrirla, y si no a la que le corresponde por rol.
+        router.replace(data.redirectTo || "/");
         router.refresh();
       }
     } catch {
@@ -53,10 +54,9 @@ function LoginFormInner() {
     <Card className="w-full max-w-sm shadow-xl backdrop-blur-sm border-2 border-border/60">
       <CardHeader className="text-center">
         <div className="mb-2 flex justify-center">
-          <Flower2 className="h-10 w-10 text-primary" />
+          <Wordmark className="text-3xl" />
         </div>
-        <CardTitle className="font-heading text-2xl">yt-str-nek</CardTitle>
-        <CardDescription>Acceso para moderadores</CardDescription>
+        <CardDescription>Acceso con usuario y contraseña</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -112,13 +112,5 @@ function LoginFormInner() {
         </form>
       </CardContent>
     </Card>
-  );
-}
-
-export function LoginForm() {
-  return (
-    <Suspense fallback={<div className="h-96 w-full max-w-sm" />}>
-      <LoginFormInner />
-    </Suspense>
   );
 }
