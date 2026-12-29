@@ -65,6 +65,30 @@ describe("POST /api/sounds", () => {
     expect(stored.size).toBe(64)
   })
 
+  it("guarda la categoría elegida, o 'efectos' si no se indica", async () => {
+    await signInAsNew("mod")
+    const withMood = new FormData()
+    withMood.append("file", mp3File(64, "risa.mp3"))
+    withMood.append("mood", "chistosos")
+    const chosen = await readJson(
+      await upload(new Request("http://localhost/api/sounds", { method: "POST", body: withMood }))
+    )
+    expect(chosen.sound.mood).toBe("chistosos")
+
+    const defaults = await readJson(await upload(uploadRequest(mp3File(64), "Gong")))
+    expect(defaults.sound.mood).toBe("efectos")
+  })
+
+  it("rechaza una categoría que no existe", async () => {
+    await signInAsNew("mod")
+    const form = new FormData()
+    form.append("file", mp3File(64))
+    form.append("mood", "terror")
+    const res = await upload(new Request("http://localhost/api/sounds", { method: "POST", body: form }))
+    expect(res.status).toBe(400)
+    expect(await prisma.sound.count()).toBe(0)
+  })
+
   it("si no se escribe nombre, usa el del fichero sin extensión", async () => {
     const { body } = await uploadAs("admin")
     expect(body.sound.name).toBe("clip")

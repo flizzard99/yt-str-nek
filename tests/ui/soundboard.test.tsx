@@ -5,10 +5,16 @@ import { toast } from "sonner"
 import { Soundboard, type SoundSummary } from "@/components/soundboard/soundboard"
 import { mockApi } from "../helpers/fetch"
 
-function sound(id: string, name: string, uploadedById: string | null = "mod-1"): SoundSummary {
+function sound(
+  id: string,
+  name: string,
+  uploadedById: string | null = "mod-1",
+  mood = "efectos"
+): SoundSummary {
   return {
     id,
     name,
+    mood,
     size: 1024,
     createdAt: "2026-12-29T10:00:00.000Z",
     uploadedById,
@@ -97,6 +103,42 @@ describe("botonera: pads", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Roto" }))
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Ese clip ya no existe"))
+  })
+})
+
+describe("botonera: categorías", () => {
+  it("filtra los pads por categoría y vuelve a mostrar todos", async () => {
+    boardServer([
+      sound("s1", "Aplausos", "mod-1", "efectos"),
+      sound("s2", "Risa enlatada", "mod-1", "chistosos"),
+    ])
+    render(<Soundboard streamerId="s-1" {...MOD} />)
+    await screen.findByRole("button", { name: "Aplausos" })
+
+    fireEvent.click(screen.getByRole("button", { name: "Chistosos" }))
+    expect(screen.queryByRole("button", { name: "Aplausos" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Risa enlatada" })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Todos" }))
+    expect(screen.getByRole("button", { name: "Aplausos" })).toBeInTheDocument()
+  })
+
+  it("una categoría sin clips lo dice en vez de quedarse en blanco", async () => {
+    boardServer([sound("s1", "Aplausos", "mod-1", "efectos")])
+    render(<Soundboard streamerId="s-1" {...MOD} />)
+    await screen.findByRole("button", { name: "Aplausos" })
+
+    fireEvent.click(screen.getByRole("button", { name: "Memes" }))
+    expect(screen.getByText("No hay clips en esta categoría.")).toBeInTheDocument()
+  })
+
+  it("el selector de subida ofrece todas las categorías", async () => {
+    boardServer([])
+    render(<Soundboard streamerId="s-1" {...MOD} />)
+
+    const select = await screen.findByLabelText("Categoría del clip que se sube")
+    expect(select).toHaveDisplayValue("Efectos de sonido")
+    expect(screen.getByRole("option", { name: "Tensión" })).toBeInTheDocument()
   })
 })
 

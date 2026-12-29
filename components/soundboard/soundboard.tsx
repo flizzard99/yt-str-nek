@@ -6,10 +6,12 @@ import { Loader2, Square, Trash2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { SOUND_MAX_BYTES } from "@/lib/sound-limits"
+import { DEFAULT_MOOD, SOUND_MOODS, type SoundMood } from "@/lib/sound-moods"
 
 export interface SoundSummary {
   id: string
   name: string
+  mood: string
   size: number
   createdAt: string
   uploadedById: string | null
@@ -51,6 +53,8 @@ export function Soundboard({
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [flashId, setFlashId] = useState<string | null>(null)
+  const [moodFilter, setMoodFilter] = useState<SoundMood | "todos">("todos")
+  const [uploadMood, setUploadMood] = useState<SoundMood>(DEFAULT_MOOD)
   const fileRef = useRef<HTMLInputElement | null>(null)
 
   const loadSounds = useCallback(async () => {
@@ -124,6 +128,7 @@ export function Soundboard({
     try {
       const form = new FormData()
       form.append("file", file)
+      form.append("mood", uploadMood)
       const res = await fetch("/api/sounds", { method: "POST", body: form })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -155,10 +160,11 @@ export function Soundboard({
     }
   }
 
+  const visible = moodFilter === "todos" ? sounds : sounds.filter((s) => s.mood === moodFilter)
   // El primer hueco libre es el botón de subida, si el usuario puede subir
-  const slots = sounds.length + (canUpload ? 1 : 0)
+  const slots = visible.length + (canUpload ? 1 : 0)
   const total = Math.max(MIN_PADS, Math.ceil(slots / PAD_COLUMNS) * PAD_COLUMNS)
-  const emptySlots = Array.from({ length: total - sounds.length }, (_, i) => i)
+  const emptySlots = Array.from({ length: total - visible.length }, (_, i) => i)
 
   return (
     <section className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-xl">
@@ -176,6 +182,18 @@ export function Soundboard({
         <div className="flex items-center gap-2">
           {canUpload && (
             <>
+              <select
+                value={uploadMood}
+                onChange={(e) => setUploadMood(e.target.value as SoundMood)}
+                aria-label="Categoría del clip que se sube"
+                className="h-8 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-200"
+              >
+                {SOUND_MOODS.map((mood) => (
+                  <option key={mood.id} value={mood.id}>
+                    {mood.label}
+                  </option>
+                ))}
+              </select>
               <input
                 ref={fileRef}
                 type="file"
@@ -209,6 +227,28 @@ export function Soundboard({
         </div>
       </header>
 
+      <nav aria-label="Categorías de la botonera" className="flex flex-wrap gap-1.5 border-b border-zinc-800 px-4 py-2.5">
+        {[{ id: "todos", label: "Todos" }, ...SOUND_MOODS].map((mood) => {
+          const active = moodFilter === mood.id
+          return (
+            <button
+              key={mood.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setMoodFilter(mood.id as SoundMood | "todos")}
+              className={cn(
+                "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                active
+                  ? "border-pink-400/70 bg-pink-500/20 text-pink-200"
+                  : "border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
+              )}
+            >
+              {mood.label}
+            </button>
+          )
+        })}
+      </nav>
+
       <div className="p-4">
         {loading ? (
           <div className="flex justify-center py-10">
@@ -216,7 +256,7 @@ export function Soundboard({
           </div>
         ) : (
           <ul className="grid grid-cols-4 gap-3">
-            {sounds.map((sound) => {
+            {visible.map((sound) => {
               const canDelete = isAdmin || sound.uploadedById === userId
               const lit = flashId === sound.id
               return (
@@ -287,11 +327,13 @@ export function Soundboard({
           </ul>
         )}
 
-        {!loading && sounds.length === 0 && (
+        {!loading && visible.length === 0 && (
           <p className="mt-3 text-center text-xs text-zinc-500">
-            {canUpload
-              ? "Sube un MP3 para llenar el primer pad."
-              : "Todavía no hay clips en la botonera."}
+            {sounds.length === 0
+              ? canUpload
+                ? "Sube un MP3 para llenar el primer pad."
+                : "Todavía no hay clips en la botonera."
+              : "No hay clips en esta categoría."}
           </p>
         )}
       </div>

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { SOUND_NAME_MAX } from "@/lib/sound-limits"
+import type { SoundMood } from "@/lib/sound-moods"
 
 /**
  * Botonera: clips de audio en MP3 que se disparan desde los pads del panel de
@@ -34,6 +35,7 @@ export async function listSounds() {
     select: {
       id: true,
       name: true,
+      mood: true,
       size: true,
       createdAt: true,
       uploadedById: true,
@@ -53,6 +55,7 @@ export async function getSoundAudio(id: string) {
 
 export async function createSound(input: {
   name: string
+  mood: SoundMood
   mimeType: SoundType
   data: Uint8Array<ArrayBuffer>
   uploadedById: string
@@ -60,6 +63,7 @@ export async function createSound(input: {
   return prisma.sound.create({
     data: {
       name: input.name,
+      mood: input.mood,
       mimeType: input.mimeType,
       size: input.data.length,
       data: input.data,
@@ -68,6 +72,7 @@ export async function createSound(input: {
     select: {
       id: true,
       name: true,
+      mood: true,
       size: true,
       createdAt: true,
       uploadedById: true,

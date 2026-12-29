@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { PANEL_ROLES, requireRoles } from "@/lib/authorize"
 import { PLAYER_ROLES } from "@/lib/session"
 import { SOUND_MAX_BYTES } from "@/lib/sound-limits"
+import { DEFAULT_MOOD, isSoundMood } from "@/lib/sound-moods"
 import { createSound, listSounds, soundNameFrom, sniffAudioType } from "@/lib/sounds"
 
 /** Clips de la botonera. Cualquiera que pueda reproducir los ve. */
@@ -50,8 +51,14 @@ export async function POST(req: Request) {
   const fileBase = file.name.replace(/\.[^.]+$/, "")
   const name = soundNameFrom(form?.get("name")?.toString(), fileBase)
 
+  const moodField = form?.get("mood")?.toString() || DEFAULT_MOOD
+  if (!isSoundMood(moodField)) {
+    return NextResponse.json({ error: "Esa categoría no existe" }, { status: 400 })
+  }
+
   const sound = await createSound({
     name,
+    mood: moodField,
     mimeType,
     data: bytes,
     uploadedById: session.id,
