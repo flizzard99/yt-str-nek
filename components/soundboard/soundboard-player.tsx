@@ -4,8 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Square } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import WakeSlider from "@/components/ui/wake-slider"
+import { VolumeTile } from "@/components/player/volume-tile"
 
 interface TriggerEvent {
   id: number
@@ -193,34 +192,26 @@ export function SoundboardPlayer({ streamerId }: { streamerId: string }) {
   }
 
   return (
-    <Card className="aspect-square gap-0 border-2 border-border/60 py-0">
-      <CardHeader className="gap-1 px-4 pt-4 pb-2">
-        <CardTitle className="font-heading text-base">Botonera</CardTitle>
-        <CardDescription>Volumen de los clips del moderador.</CardDescription>
-      </CardHeader>
-
-      <CardContent className="flex flex-1 flex-col justify-center gap-4 p-4">
-        <WakeSlider
-          value={volume}
-          onChange={changeVolume}
-          min={0}
-          max={100}
-          step={1}
-          bars={20}
-          height={56}
-          restHeight={10}
-          gap={3}
-          fillColor="#f9a8d4"
-          trackColor="#27272a"
-          showValue
-          formatValue={(v: number) => `${v}%`}
-          ariaLabel="Volumen de la botonera"
-        />
-        <Button variant="outline" size="sm" onClick={stopAll} aria-label="Parar todos los clips">
+    <VolumeTile
+      title="Botonera"
+      volume={volume}
+      defaultVolume={DEFAULT_VOLUME}
+      onVolumeChange={changeVolume}
+      sliderLabel="Volumen de la botonera"
+      muteLabel="Silenciar la botonera"
+      unmuteLabel="Activar sonido de la botonera"
+      footer={
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full"
+          onClick={stopAll}
+          aria-label="Parar todos los clips"
+        >
           <Square className="fill-current" />
           Parar todo
         </Button>
-      </CardContent>
-    </Card>
+      }
+    />
   )
 }

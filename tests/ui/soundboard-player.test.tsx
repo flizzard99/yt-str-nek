@@ -100,8 +100,8 @@ describe("botonera del reproductor", () => {
     triggerServer([{ id: 6, soundId: "s2", soundName: "Gong" }], 5)
     render(<SoundboardPlayer streamerId="s-1" />)
 
-    fireEvent.keyDown(screen.getByRole("slider", { name: "Volumen de la botonera" }), {
-      key: "PageDown",
+    fireEvent.change(screen.getByRole("slider", { name: "Volumen de la botonera" }), {
+      target: { value: "70" },
     })
 
     await waitFor(() => expect(played).toHaveLength(1), { timeout: 3000 })
@@ -115,10 +115,29 @@ describe("botonera del reproductor", () => {
     render(<SoundboardPlayer streamerId="s-1" />)
 
     await waitFor(() =>
-      expect(screen.getByRole("slider", { name: "Volumen de la botonera" })).toHaveAttribute(
-        "aria-valuenow",
-        "25"
-      )
+      expect(screen.getByRole("slider", { name: "Volumen de la botonera" })).toHaveValue("25")
     )
+    expect(screen.getByText("25%")).toBeInTheDocument()
+  })
+
+  it("silencia y restaura el volumen de la botonera", () => {
+    triggerServer([], 0)
+    render(<SoundboardPlayer streamerId="s-1" />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Silenciar la botonera" }))
+    expect(screen.getByRole("slider", { name: "Volumen de la botonera" })).toHaveValue("0")
+    expect(screen.getByText("0%")).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Activar sonido de la botonera" }))
+    expect(screen.getByRole("slider", { name: "Volumen de la botonera" })).toHaveValue("80")
+  })
+
+  it("el botón 'Parar todo' detiene los clips que suenan", async () => {
+    triggerServer([{ id: 6, soundId: "s2", soundName: "Gong" }], 5)
+    render(<SoundboardPlayer streamerId="s-1" />)
+
+    await waitFor(() => expect(played).toHaveLength(1), { timeout: 3000 })
+    fireEvent.click(screen.getByRole("button", { name: "Parar todos los clips" }))
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled()
   })
 })

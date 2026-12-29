@@ -10,12 +10,11 @@ import {
   Pause,
   Play,
   SkipForward,
-  Volume2,
-  VolumeX,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { SpinningDisc } from "@/components/player/spinning-disc"
+import { VolumeTile } from "@/components/player/volume-tile"
 import { StreamerSelect } from "@/components/streamers/streamer-select"
 import { NAV_TRANSITION, ViewTransition } from "@/components/ui/view-transition"
 import { formatDuration } from "@/lib/format"
@@ -77,21 +76,6 @@ function loadYouTubeApi(): Promise<YTNamespace> {
  * fuerte y el resto en un tono apagado. Se pinta en un div detrás del input,
  * porque la pista del range se deja transparente.
  */
-interface VolumeBarFillProps {
-  percent: number
-}
-
-function VolumeBarFill({ percent }: VolumeBarFillProps) {
-  return (
-    <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-muted/70 transition-all group-hover:h-1.5 group-focus-within:h-1.5">
-      <div
-        className="absolute inset-y-0 left-0 rounded-full bg-primary transition-[width] duration-100"
-        style={{ width: `${percent}%` }}
-      />
-    </div>
-  )
-}
-
 /** Margen para que el vídeo arranque antes de dar el autoplay por bloqueado. */
 const START_TIMEOUT_MS = 4000
 /** Si está descargando se espera más: una red lenta no es un bloqueo. */
@@ -930,7 +914,6 @@ function PlayerContent({ streamer, streamers, companion }: PlayerProps) {
     ? Math.max(0, Math.min(100, position.buffered * 100))
     : 0
   const previewPercent = preview.visible ? preview.at * 100 : 0
-  const isMuted = volume === 0
   const videoVisible = showVideo && current?.provider === "youtube"
 
   return (
@@ -1154,43 +1137,13 @@ function PlayerContent({ streamer, streamers, companion }: PlayerProps) {
       </Card>
 
       <div className="flex flex-wrap items-start justify-center gap-4">
-        <div
-          className="flex aspect-square w-60 flex-col justify-between rounded-xl border-2 border-border/60 bg-card p-4"
-          onWheel={(e) => {
-            e.preventDefault()
-            changeVolume(volume + (e.deltaY > 0 ? -5 : 5))
-          }}
-        >
-          <div className="flex items-center justify-between">
-            <span className="font-heading text-sm font-medium">Música</span>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => changeVolume(isMuted ? DEFAULT_VOLUME : 0)}
-              aria-label={isMuted ? "Activar sonido" : "Silenciar"}
-            >
-              {isMuted ? <VolumeX /> : <Volume2 />}
-            </Button>
-          </div>
-
-          <p className="text-center text-4xl font-semibold tabular-nums">{volume}%</p>
-
-          <div className="group relative">
-            <VolumeBarFill percent={volume} />
-            <input
-              type="range"
-              className="player-range"
-              min={0}
-              max={100}
-              step={1}
-              value={volume}
-              onChange={(e) => changeVolume(Number(e.target.value))}
-              aria-label="Volumen"
-              aria-orientation="horizontal"
-              aria-valuetext={`${volume}%`}
-            />
-          </div>
-        </div>
+        <VolumeTile
+          title="Música"
+          volume={volume}
+          defaultVolume={DEFAULT_VOLUME}
+          onVolumeChange={changeVolume}
+          sliderLabel="Volumen"
+        />
 
         {companion && <div className="aspect-square w-60">{companion}</div>}
       </div>
