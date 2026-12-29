@@ -14,10 +14,12 @@ interface Petal {
 }
 
 const PETAL_COUNT = 20
+/** En móviles caen menos, para no distraer ni gastar batería. */
+const PETAL_COUNT_SMALL = 10
 
 /** Genera los pétalos una sola vez con valores aleatorios estables. */
-function generatePetals(isDark: boolean): Petal[] {
-  return Array.from({ length: PETAL_COUNT }, (_, i) => ({
+function generatePetals(isDark: boolean, count: number): Petal[] {
+  return Array.from({ length: count }, (_, i) => ({
     id: i,
     left: Math.random() * 100,
     size: 8 + Math.random() * 10,
@@ -37,7 +39,8 @@ export function SakuraPetals() {
   useEffect(() => {
     const regenerate = () => {
       const dark = document.documentElement.classList.contains("dark")
-      setPetals(generatePetals(dark))
+      const small = window.matchMedia?.("(max-width: 640px)").matches ?? false
+      setPetals(generatePetals(dark, small ? PETAL_COUNT_SMALL : PETAL_COUNT))
     }
 
     // Se generan al montar, ya en el navegador y sabiendo el tema.

@@ -43,7 +43,7 @@ export function AppHeader({ session, active, playerHref, avatarUrl }: AppHeaderP
   const items = getHeaderItems(session.role)
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border/60 bg-background/85 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-border/60 bg-background/80 shadow-sm backdrop-blur-md">
       <div className="mx-auto grid h-14 max-w-6xl grid-cols-[1fr_auto_1fr] items-center gap-2 px-4">
         {/* Izquierda: las secciones a las que puede ir. */}
         <nav aria-label="Secciones" className="flex min-w-0 items-center gap-1">
@@ -60,7 +60,7 @@ export function AppHeader({ session, active, playerHref, avatarUrl }: AppHeaderP
                   key={item.key}
                   aria-current="page"
                   title={item.description}
-                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-muted px-2.5 text-sm font-medium text-foreground"
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary/15 px-2.5 text-sm font-semibold text-primary"
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   <span className="sr-only sm:not-sr-only">{item.label}</span>

@@ -76,6 +76,11 @@
   --chart-5: oklch(0.88 0.05 100);
   --radius: 0.75rem;
   --petal-color: oklch(0.85 0.09 350);
+  --shadow-soft:
+    0 1px 2px oklch(0.3 0.03 340 / 0.06),
+    0 10px 28px -14px oklch(0.6 0.12 350 / 0.35);
+  --atmosphere-a: oklch(0.93 0.05 350 / 0.7);
+  --atmosphere-b: oklch(0.95 0.04 20 / 0.5);
   /* Presencia del fondo de arte de manga (0 = oculto). */
   --art-opacity: 0.15;
   --sidebar: oklch(0.97 0.01 345);
@@ -113,6 +118,11 @@
   --chart-4: oklch(0.74 0.09 330);
   --chart-5: oklch(0.88 0.05 100);
   --petal-color: oklch(0.72 0.12 350);
+  --shadow-soft:
+    0 1px 2px oklch(0 0 0 / 0.3),
+    0 12px 32px -16px oklch(0.55 0.14 350 / 0.45);
+  --atmosphere-a: oklch(0.32 0.09 350 / 0.35);
+  --atmosphere-b: oklch(0.3 0.07 300 / 0.3);
   /* Presencia del fondo de arte de manga (0 = oculto). */
   --art-opacity: 0.15;
   --sidebar: oklch(0.21 0.018 340);
@@ -131,6 +141,12 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Halos suaves de flor de cerezo detrás de toda la página */
+    background-image:
+      radial-gradient(60rem 40rem at 0% -10%, var(--atmosphere-a), transparent 60%),
+      radial-gradient(50rem 36rem at 100% 110%, var(--atmosphere-b), transparent 60%);
+    background-attachment: fixed;
+    min-height: 100dvh;
   }
   html {
     @apply font-sans;
@@ -277,8 +293,15 @@
     }
   }
 
+  /* Pétalo de sakura: una silueta con la muesca de la punta, usada como
+     máscara para que el color del tema lo tiña. */
   .petal {
-    border-radius: 100% 0 100% 0;
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22C5 18 1.5 12 3.5 6.5 4.5 4 7 3.2 9 4.6 10.2 5.4 11 6.6 12 7.6 13 6.6 13.8 5.4 15 4.6 17 3.2 19.5 4 20.5 6.5 22.5 12 19 18 12 22Z' fill='black'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22C5 18 1.5 12 3.5 6.5 4.5 4 7 3.2 9 4.6 10.2 5.4 11 6.6 12 7.6 13 6.6 13.8 5.4 15 4.6 17 3.2 19.5 4 20.5 6.5 22.5 12 19 18 12 22Z' fill='black'/%3E%3C/svg%3E");
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
     will-change: transform, opacity;
     animation-name: petal-fall;
     animation-timing-function: linear;
