@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Loader2, Square, Trash2, Upload } from "lucide-react"
+import { Headphones, Loader2, Square, Trash2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { SOUND_MAX_BYTES } from "@/lib/sound-limits"
@@ -54,6 +54,8 @@ export function Soundboard({
   const [uploading, setUploading] = useState(false)
   const [flashId, setFlashId] = useState<string | null>(null)
   const [moodFilter, setMoodFilter] = useState<SoundMood | "todos">("todos")
+  const [previewingId, setPreviewingId] = useState<string | null>(null)
+  const previewRef = useRef<HTMLAudioElement | null>(null)
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [pendingMood, setPendingMood] = useState<SoundMood>(DEFAULT_MOOD)
   const fileRef = useRef<HTMLInputElement | null>(null)
@@ -80,6 +82,12 @@ export function Soundboard({
     void loadSounds()
   }, [loadSounds])
 
+  useEffect(() => {
+    return () => {
+      previewRef.current?.pause()
+    }
+  }, [])
+
   async function trigger(soundId: string | null) {
     if (!streamerId) {
       toast.error("Elige la cola de un streamer para disparar la botonera")
@@ -94,6 +102,34 @@ export function Soundboard({
       const data = await res.json().catch(() => ({}))
       throw new Error(data.error ?? "No se pudo disparar el clip")
     }
+  }
+
+  /**
+   * Escucha el clip solo en este navegador: no se envía al reproductor del
+   * streamer. Solo suena un preview a la vez.
+   */
+  function stopPreview() {
+    previewRef.current?.pause()
+    previewRef.current = null
+    setPreviewingId(null)
+  }
+
+  function togglePreview(sound: SoundSummary) {
+    if (previewingId === sound.id) {
+      stopPreview()
+      return
+    }
+    stopPreview()
+    const audio = new Audio(`/api/sounds/${sound.id}/audio`)
+    previewRef.current = audio
+    setPreviewingId(sound.id)
+    audio.onended = () => {
+      if (previewRef.current === audio) stopPreview()
+    }
+    audio.play().catch(() => {
+      if (previewRef.current === audio) stopPreview()
+      toast.error(`No se pudo escuchar "${sound.name}"`)
+    })
   }
 
   async function press(sound: SoundSummary) {
@@ -325,6 +361,23 @@ export function Soundboard({
                     <span className="line-clamp-2 text-[11px] font-semibold uppercase leading-tight tracking-wider">
                       {sound.name}
                     </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => togglePreview(sound)}
+                    aria-pressed={previewingId === sound.id}
+                    aria-label={
+                      previewingId === sound.id
+                        ? `Dejar de escuchar ${sound.name}`
+                        : `Escuchar ${sound.name} solo en mi navegador`
+                    }
+                    title="Escuchar aquí, sin enviarlo al stream"
+                    className={cn(
+                      "absolute -left-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 transition-opacity hover:text-sky-300 focus-visible:opacity-100 group-hover:opacity-100",
+                      previewingId === sound.id ? "text-sky-300 opacity-100" : "text-zinc-400 opacity-0"
+                    )}
+                  >
+                    <Headphones className="h-3 w-3" />
                   </button>
                   {canDelete && (
                     <button

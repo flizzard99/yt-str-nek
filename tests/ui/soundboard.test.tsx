@@ -106,6 +106,47 @@ describe("botonera: pads", () => {
   })
 })
 
+describe("botonera: escuchar antes de enviar", () => {
+  it("escuchar un pad suena en este navegador y no envía nada al stream", async () => {
+    const api = boardServer([sound("s2", "Gong")])
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined)
+    render(<Soundboard streamerId="s-1" {...MOD} />)
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Escuchar Gong solo en mi navegador" })
+    )
+
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(api.to("POST", "/api/sounds/play")).toHaveLength(0)
+  })
+
+  it("pulsar otra vez el botón de escuchar lo para", async () => {
+    boardServer([sound("s2", "Gong")])
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined)
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {})
+    render(<Soundboard streamerId="s-1" {...MOD} />)
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Escuchar Gong solo en mi navegador" })
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Dejar de escuchar Gong" }))
+
+    expect(pause).toHaveBeenCalled()
+    expect(screen.getByRole("button", { name: "Escuchar Gong solo en mi navegador" })).toBeInTheDocument()
+  })
+
+  it("el pad sigue enviando al stream al pulsarlo, sin sonar aquí", async () => {
+    const api = boardServer([sound("s2", "Gong")])
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined)
+    render(<Soundboard streamerId="s-1" {...MOD} />)
+
+    fireEvent.click(await screen.findByRole("button", { name: "Gong" }))
+
+    await waitFor(() => expect(api.to("POST", "/api/sounds/play")).toHaveLength(1))
+    expect(play).not.toHaveBeenCalled()
+  })
+})
+
 describe("botonera: categorías", () => {
   it("filtra los pads por categoría y vuelve a mostrar todos", async () => {
     boardServer([
