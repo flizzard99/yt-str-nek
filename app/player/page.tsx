@@ -47,13 +47,8 @@ export default async function PlayerPage({
           key={streamer.id}
           streamer={streamer}
           streamers={canSwitch ? streamers : []}
+          companion={<SoundboardPlayer streamerId={streamer.id} />}
         />
-
-        <div className="mx-auto flex max-w-3xl justify-end px-4 pb-10">
-          <div className="w-full max-w-xs">
-            <SoundboardPlayer streamerId={streamer.id} />
-          </div>
-        </div>
       </>
     )
   }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
 import {
@@ -109,6 +109,8 @@ interface PlayerProps {
   streamer: Streamer
   /** Otras colas a las que se puede saltar. Vacío si solo puede ver la suya. */
   streamers: Streamer[]
+  /** Panel que va al lado del volumen de la música, p. ej. la botonera. */
+  companion?: ReactNode
 }
 
 /**
@@ -123,7 +125,7 @@ export function Player(props: PlayerProps) {
   )
 }
 
-function PlayerContent({ streamer, streamers }: PlayerProps) {
+function PlayerContent({ streamer, streamers, companion }: PlayerProps) {
   const router = useRouter()
   const streamerId = streamer.id
 
@@ -1134,42 +1136,6 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
 
 
 
-              <div className="flex-1" />
-
-              <Button
-                variant="ghost"
-                size="icon-lg"
-                onClick={() => changeVolume(isMuted ? DEFAULT_VOLUME : 0)}
-                aria-label={isMuted ? "Activar sonido" : "Silenciar"}
-              >
-                {isMuted ? <VolumeX /> : <Volume2 />}
-              </Button>
-
-              <div
-                className="group relative w-24"
-                onWheel={(e) => {
-                  e.preventDefault()
-                  const delta = e.deltaY > 0 ? -5 : 5
-                  changeVolume(volume + delta)
-                }}
-              >
-                <VolumeBarFill percent={volume} />
-                <input
-                  type="range"
-                  className="player-range"
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={volume}
-                  onChange={(e) => changeVolume(Number(e.target.value))}
-                  aria-label="Volumen"
-                  aria-orientation="horizontal"
-                  aria-valuetext={`${volume}%`}
-                />
-              </div>
-              <span className="w-9 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                {volume}%
-              </span>
             </div>
 
             <p className="pb-4 text-center text-xs text-muted-foreground">
@@ -1186,6 +1152,48 @@ function PlayerContent({ streamer, streamers }: PlayerProps) {
           </>
         )}
       </Card>
+
+      <div className="flex flex-wrap items-start justify-center gap-4">
+        <div
+          className="flex aspect-square w-60 flex-col justify-between rounded-xl border-2 border-border/60 bg-card p-4"
+          onWheel={(e) => {
+            e.preventDefault()
+            changeVolume(volume + (e.deltaY > 0 ? -5 : 5))
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-heading text-sm font-medium">Música</span>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => changeVolume(isMuted ? DEFAULT_VOLUME : 0)}
+              aria-label={isMuted ? "Activar sonido" : "Silenciar"}
+            >
+              {isMuted ? <VolumeX /> : <Volume2 />}
+            </Button>
+          </div>
+
+          <p className="text-center text-4xl font-semibold tabular-nums">{volume}%</p>
+
+          <div className="group relative">
+            <VolumeBarFill percent={volume} />
+            <input
+              type="range"
+              className="player-range"
+              min={0}
+              max={100}
+              step={1}
+              value={volume}
+              onChange={(e) => changeVolume(Number(e.target.value))}
+              aria-label="Volumen"
+              aria-orientation="horizontal"
+              aria-valuetext={`${volume}%`}
+            />
+          </div>
+        </div>
+
+        {companion && <div className="aspect-square w-60">{companion}</div>}
+      </div>
     </div>
   )
 }

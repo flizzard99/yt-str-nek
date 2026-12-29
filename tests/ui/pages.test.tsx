@@ -11,6 +11,7 @@ import { getSession } from "@/lib/auth"
 import { listStreamers } from "@/lib/streamers"
 import { ModDashboard } from "@/components/queue/mod-dashboard"
 import { Player } from "@/components/player/player"
+import { SoundboardPlayer } from "@/components/soundboard/soundboard-player"
 
 // Las páginas son componentes de servidor: aquí se comprueba qué deciden
 // (redirigir, qué cola abrir, qué mostrar) con una sesión y unos streamers
@@ -179,7 +180,10 @@ describe("página del reproductor (/player)", () => {
 
     const page = (await PlayerPage(params({ streamer: "s2" }))) as ReactElement
 
-    expect(childOfType(page, Player).props).toEqual({ streamer: A, streamers: [] })
+    expect(childOfType(page, Player).props).toMatchObject({ streamer: A, streamers: [] })
+    const companion = childOfType(page, Player).props.companion as ReactElement
+    expect(companion.type).toBe(SoundboardPlayer)
+    expect(companion.props).toMatchObject({ streamerId: "s1" })
   })
 
   it("admin y mod abren el reproductor del streamer pedido y pueden cambiar", async () => {
@@ -188,7 +192,7 @@ describe("página del reproductor (/player)", () => {
 
     const page = (await PlayerPage(params({ streamer: "s2" }))) as ReactElement
 
-    expect(childOfType(page, Player).props).toEqual({ streamer: B, streamers: [A, B] })
+    expect(childOfType(page, Player).props).toMatchObject({ streamer: B, streamers: [A, B] })
   })
 
   it("con un único streamer no hace falta elegir", async () => {
@@ -197,7 +201,7 @@ describe("página del reproductor (/player)", () => {
 
     const page = (await PlayerPage(params())) as ReactElement
 
-    expect(childOfType(page, Player).props).toEqual({ streamer: A, streamers: [A] })
+    expect(childOfType(page, Player).props).toMatchObject({ streamer: A, streamers: [A] })
   })
 
   it("con varios streamers y ninguno elegido, pregunta qué cola reproducir", async () => {
