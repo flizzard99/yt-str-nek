@@ -132,13 +132,55 @@ describe("botonera: categorías", () => {
     expect(screen.getByText("No hay clips en esta categoría.")).toBeInTheDocument()
   })
 
-  it("el selector de subida ofrece todas las categorías", async () => {
+  it("el clip sube con la categoría elegida en el selector", async () => {
     boardServer([])
+    const fetchSpy = vi.mocked(fetch)
     render(<Soundboard streamerId="s-1" {...MOD} />)
+    await screen.findByText("Sube un MP3 para llenar el primer pad.")
 
-    const select = await screen.findByLabelText("Categoría del clip que se sube")
+    const file = new File(["x"], "golpe.mp3", { type: "audio/mpeg" })
+    await userEvent.upload(screen.getByLabelText("Archivo MP3"), file)
+    fireEvent.change(screen.getByLabelText("Categoría del clip que se sube"), {
+      target: { value: "tension" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar subida" }))
+
+    const isUpload = ([url, init]: [unknown, RequestInit?]) =>
+      url === "/api/sounds" && init?.method === "POST"
+    await waitFor(() => expect(fetchSpy.mock.calls.some(isUpload)).toBe(true))
+    const body = fetchSpy.mock.calls.find(isUpload)?.[1]?.body as FormData
+    expect(body.get("mood")).toBe("tension")
+  })
+
+  it("elegir un archivo no lo sube hasta confirmar la categoría", async () => {
+    const api = boardServer([])
+    render(<Soundboard streamerId="s-1" {...MOD} />)
+    await screen.findByText("Sube un MP3 para llenar el primer pad.")
+
+    await userEvent.upload(
+      screen.getByLabelText("Archivo MP3"),
+      new File(["x"], "golpe.mp3", { type: "audio/mpeg" })
+    )
+
+    const select = screen.getByLabelText("Categoría del clip que se sube")
     expect(select).toHaveDisplayValue("Efectos de sonido")
     expect(screen.getByRole("option", { name: "Tensión" })).toBeInTheDocument()
+    expect(api.to("POST", "/api/sounds")).toHaveLength(0)
+  })
+
+  it("cancelar descarta el archivo elegido sin subirlo", async () => {
+    const api = boardServer([])
+    render(<Soundboard streamerId="s-1" {...MOD} />)
+    await screen.findByText("Sube un MP3 para llenar el primer pad.")
+
+    await userEvent.upload(
+      screen.getByLabelText("Archivo MP3"),
+      new File(["x"], "golpe.mp3", { type: "audio/mpeg" })
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+
+    expect(screen.queryByText("golpe.mp3")).not.toBeInTheDocument()
+    expect(api.to("POST", "/api/sounds")).toHaveLength(0)
   })
 })
 
@@ -150,6 +192,7 @@ describe("botonera: subir MP3", () => {
 
     const file = new File(["x"], "gong.mp3", { type: "audio/mpeg" })
     await userEvent.upload(screen.getByLabelText("Archivo MP3"), file)
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar subida" }))
 
     await waitFor(() => expect(api.to("POST", "/api/sounds")).toHaveLength(1))
     expect(toast.success).toHaveBeenCalled()

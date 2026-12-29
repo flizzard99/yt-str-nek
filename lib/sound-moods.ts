@@ -6,6 +6,7 @@ export const SOUND_MOODS = [
   { id: "efectos", label: "Efectos de sonido" },
   { id: "chistosos", label: "Chistosos" },
   { id: "tension", label: "Tensión" },
+  { id: "enojo", label: "Enojo" },
   { id: "memes", label: "Memes" },
 ] as const
 

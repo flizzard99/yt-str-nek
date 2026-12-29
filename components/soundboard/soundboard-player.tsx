@@ -15,7 +15,7 @@ interface TriggerEvent {
 const VOLUME_KEY = "sakura-soundboard-volume"
 const DEFAULT_VOLUME = 80
 /** Cada cuánto se pregunta si hay pulsaciones nuevas. */
-const POLL_MS = 1000
+const POLL_MS = 500
 
 /**
  * Reproductor de la botonera en la página del streamer: recibe las pulsaciones
@@ -28,6 +28,8 @@ export function SoundboardPlayer({ streamerId }: { streamerId: string }) {
   // Un elemento de audio por clip, que se clona en cada disparo para que
   // varios clips puedan sonar a la vez sin esperar a la descarga.
   const baseRef = useRef(new Map<string, HTMLAudioElement>())
+  const urlsRef = useRef(new Map<string, string>())
+  const pendingRef = useRef(new Map<string, Promise<HTMLAudioElement | null>>())
   const activeRef = useRef(new Set<HTMLAudioElement>())
   const volumeRef = useRef(DEFAULT_VOLUME)
   // Última pulsación ya procesada. Null hasta la primera consulta.
@@ -49,12 +51,15 @@ export function SoundboardPlayer({ streamerId }: { streamerId: string }) {
     }
   }, [])
 
-  // Para la botonera al salir de la página
+  // Para la botonera al salir de la página y libera los clips descargados
   useEffect(() => {
     const active = activeRef.current
+    const urls = urlsRef.current
     return () => {
       active.forEach((clip) => clip.pause())
       active.clear()
+      urls.forEach((url) => URL.revokeObjectURL(url))
+      urls.clear()
     }
   }, [])
 
@@ -63,24 +68,71 @@ export function SoundboardPlayer({ streamerId }: { streamerId: string }) {
     activeRef.current.clear()
   }, [])
 
-  const playSound = useCallback((soundId: string, name: string | null) => {
-    let base = baseRef.current.get(soundId)
-    if (!base) {
-      base = new Audio(`/api/sounds/${soundId}/audio`)
+  // Descarga un clip una sola vez y lo guarda en memoria como blob: disparar
+  // después no vuelve a pedir el audio al servidor.
+  const loadClip = useCallback((soundId: string): Promise<HTMLAudioElement | null> => {
+    const ready = baseRef.current.get(soundId)
+    if (ready) return Promise.resolve(ready)
+    const pending = pendingRef.current.get(soundId)
+    if (pending) return pending
+
+    const load = (async () => {
+      const res = await fetch(`/api/sounds/${soundId}/audio`)
+      if (!res.ok) return null
+      const url = URL.createObjectURL(await res.blob())
+      urlsRef.current.set(soundId, url)
+      const base = new Audio(url)
       base.preload = "auto"
       baseRef.current.set(soundId, base)
-    }
+      return base
+    })().finally(() => pendingRef.current.delete(soundId))
 
-    const clip = base.cloneNode(true) as HTMLAudioElement
-    clip.volume = volumeRef.current / 100
-    activeRef.current.add(clip)
-    clip.onended = () => activeRef.current.delete(clip)
-
-    clip.play().catch(() => {
-      activeRef.current.delete(clip)
-      toast.error(`No se pudo reproducir "${name ?? "el clip"}"`)
-    })
+    pendingRef.current.set(soundId, load)
+    return load
   }, [])
+
+  // Descarga todos los clips al abrir la página, para que sonar sea inmediato
+  useEffect(() => {
+    let cancelled = false
+    async function preload() {
+      try {
+        const res = await fetch("/api/sounds", { cache: "no-store" })
+        if (!res.ok) return
+        const data = await res.json()
+        for (const sound of data.sounds as Array<{ id: string }>) {
+          if (cancelled) return
+          void loadClip(sound.id)
+        }
+      } catch {
+        // Sin precarga, cada clip se descarga al primer disparo
+      }
+    }
+    void preload()
+    return () => {
+      cancelled = true
+    }
+  }, [loadClip])
+
+  const playSound = useCallback(
+    async (soundId: string, name: string | null) => {
+      const base = await loadClip(soundId)
+      if (!base) {
+        toast.error(`No se pudo cargar "${name ?? "el clip"}"`)
+        return
+      }
+
+      const clip = base.cloneNode(true) as HTMLAudioElement
+      clip.volume = volumeRef.current / 100
+      activeRef.current.add(clip)
+      clip.onended = () => activeRef.current.delete(clip)
+
+      clip.play().catch(() => {
+        activeRef.current.delete(clip)
+        toast.error(`No se pudo reproducir "${name ?? "el clip"}"`)
+      })
+    },
+    [loadClip]
+  )
 
   // Sondeo de pulsaciones nuevas. La primera consulta solo marca el punto de
   // partida: no se repiten los clips disparados antes de abrir la página.
@@ -107,7 +159,7 @@ export function SoundboardPlayer({ streamerId }: { streamerId: string }) {
         }
         for (const event of data.triggers as TriggerEvent[]) {
           afterRef.current = event.id
-          if (event.soundId) playSound(event.soundId, event.soundName)
+          if (event.soundId) await playSound(event.soundId, event.soundName)
           else stopAll()
         }
       } catch {

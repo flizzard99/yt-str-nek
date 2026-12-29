@@ -17,6 +17,9 @@ beforeEach(() => {
     return Promise.resolve()
   })
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {})
+  // jsdom no crea URLs de blob: basta con una distinta por clip
+  URL.createObjectURL = vi.fn((blob: Blob) => `blob:${blob.size}-${Math.random()}`)
+  URL.revokeObjectURL = vi.fn()
   window.localStorage.clear()
 })
 
@@ -28,6 +31,8 @@ afterEach(() => {
 /** Servidor con una cola de pulsaciones: cada consulta recibe lo nuevo desde `after`. */
 function triggerServer(pending: Array<{ id: number; soundId: string | null; soundName: string | null }>, latest = 0) {
   return mockApi((call) => {
+    if (call.method === "GET" && call.path === "/api/sounds") return { body: { sounds: [] } }
+    if (call.path.endsWith("/audio")) return { text: "audio" }
     if (call.path !== "/api/sounds/triggers") return { status: 404 }
     if (!call.query.has("after")) return { body: { latest, triggers: [] } }
     const after = Number(call.query.get("after"))
@@ -41,7 +46,21 @@ describe("botonera del reproductor", () => {
     render(<SoundboardPlayer streamerId="s-1" />)
 
     await waitFor(() => expect(played).toHaveLength(1), { timeout: 3000 })
-    expect(played[0].getAttribute("src")).toBe("/api/sounds/s2/audio")
+    expect(played[0].getAttribute("src")).toMatch(/^blob:/)
+  })
+
+  it("descarga los clips al abrir la página, no al pulsarlos", async () => {
+    const api = mockApi((call) => {
+      if (call.method === "GET" && call.path === "/api/sounds") {
+        return { body: { sounds: [{ id: "s2" }] } }
+      }
+      if (call.path.endsWith("/audio")) return { text: "audio" }
+      return { body: { latest: 0, triggers: [] } }
+    })
+    render(<SoundboardPlayer streamerId="s-1" />)
+
+    await waitFor(() => expect(api.to("GET", "/api/sounds/s2/audio")).toHaveLength(1))
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
   })
 
   it("no repite las pulsaciones anteriores a abrir la página", async () => {

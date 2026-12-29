@@ -45,7 +45,7 @@ model Sound {
   // Tipo real del audio, deducido de sus bytes: "audio/mpeg", "audio/wav"...
   mimeType     String
   size         Int
-  // Categoría de la botonera: "efectos", "chistosos", "tension" o "memes".
+  // Categoría de la botonera: "efectos", "chistosos", "tension", "enojo" o "memes".
   mood         String   @default("efectos")
   data         Bytes
   uploadedById String?

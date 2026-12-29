@@ -54,7 +54,8 @@ export function Soundboard({
   const [uploading, setUploading] = useState(false)
   const [flashId, setFlashId] = useState<string | null>(null)
   const [moodFilter, setMoodFilter] = useState<SoundMood | "todos">("todos")
-  const [uploadMood, setUploadMood] = useState<SoundMood>(DEFAULT_MOOD)
+  const [pendingFile, setPendingFile] = useState<File | null>(null)
+  const [pendingMood, setPendingMood] = useState<SoundMood>(DEFAULT_MOOD)
   const fileRef = useRef<HTMLInputElement | null>(null)
 
   const loadSounds = useCallback(async () => {
@@ -113,22 +114,35 @@ export function Soundboard({
     }
   }
 
-  async function upload(file: File | undefined) {
+  /** Elegir un archivo no lo sube: primero hay que confirmar su categoría. */
+  function pickFile(file: File | undefined) {
     if (!file) return
     if (!/\.mp3$/i.test(file.name)) {
       toast.error("Solo se pueden subir archivos MP3")
+      if (fileRef.current) fileRef.current.value = ""
       return
     }
     if (file.size > SOUND_MAX_BYTES) {
       toast.error(`El archivo supera el máximo de ${Math.round(SOUND_MAX_BYTES / 1_000_000)} MB`)
+      if (fileRef.current) fileRef.current.value = ""
       return
     }
+    setPendingFile(file)
+    setPendingMood(DEFAULT_MOOD)
+  }
 
+  function cancelPick() {
+    setPendingFile(null)
+    if (fileRef.current) fileRef.current.value = ""
+  }
+
+  async function confirmUpload() {
+    if (!pendingFile) return
     setUploading(true)
     try {
       const form = new FormData()
-      form.append("file", file)
-      form.append("mood", uploadMood)
+      form.append("file", pendingFile)
+      form.append("mood", pendingMood)
       const res = await fetch("/api/sounds", { method: "POST", body: form })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -136,7 +150,7 @@ export function Soundboard({
         return
       }
       toast.success(`"${data.sound.name}" añadido a la botonera`)
-      if (fileRef.current) fileRef.current.value = ""
+      cancelPick()
       await loadSounds()
     } catch {
       toast.error("No se pudo subir el MP3")
@@ -182,25 +196,13 @@ export function Soundboard({
         <div className="flex items-center gap-2">
           {canUpload && (
             <>
-              <select
-                value={uploadMood}
-                onChange={(e) => setUploadMood(e.target.value as SoundMood)}
-                aria-label="Categoría del clip que se sube"
-                className="h-8 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-200"
-              >
-                {SOUND_MOODS.map((mood) => (
-                  <option key={mood.id} value={mood.id}>
-                    {mood.label}
-                  </option>
-                ))}
-              </select>
               <input
                 ref={fileRef}
                 type="file"
                 accept=".mp3,audio/mpeg"
                 className="hidden"
                 aria-label="Archivo MP3"
-                onChange={(e) => void upload(e.target.files?.[0])}
+                onChange={(e) => pickFile(e.target.files?.[0])}
               />
               <Button
                 variant="outline"
@@ -250,6 +252,43 @@ export function Soundboard({
       </nav>
 
       <div className="p-4">
+        {pendingFile && (
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-pink-400/40 bg-zinc-900 p-3">
+            <p className="min-w-0 flex-1 truncate text-xs text-zinc-300" title={pendingFile.name}>
+              {pendingFile.name}
+            </p>
+            <select
+              value={pendingMood}
+              onChange={(e) => setPendingMood(e.target.value as SoundMood)}
+              aria-label="Categoría del clip que se sube"
+              className="h-8 rounded-md border border-zinc-700 bg-zinc-950 px-2 text-xs text-zinc-200"
+            >
+              {SOUND_MOODS.map((mood) => (
+                <option key={mood.id} value={mood.id}>
+                  {mood.label}
+                </option>
+              ))}
+            </select>
+            <Button
+              size="sm"
+              disabled={uploading}
+              onClick={() => void confirmUpload()}
+              className="bg-pink-500 text-white hover:bg-pink-400"
+            >
+              {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
+              Confirmar subida
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={uploading}
+              onClick={cancelPick}
+              className="text-zinc-400 hover:text-zinc-200"
+            >
+              Cancelar
+            </Button>
+          </div>
+        )}
         {loading ? (
           <div className="flex justify-center py-10">
             <Loader2 className="h-5 w-5 animate-spin text-pink-400" />
